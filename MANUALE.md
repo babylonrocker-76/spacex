@@ -1,0 +1,514 @@
+# Dominio Profondo · Manuale di gioco
+
+**Versione 2.5** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+
+Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
+
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.5. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+
+## Indice
+
+1. [Avvio rapido](#1-avvio-rapido)
+2. [Creare e unirsi a una partita](#2-creare-e-unirsi-a-una-partita)
+3. [Le fazioni](#3-le-fazioni)
+4. [Lo schermo di gioco](#4-lo-schermo-di-gioco)
+5. [Il turno](#5-il-turno)
+6. [Risorse](#6-risorse)
+7. [La mappa](#7-la-mappa)
+8. [Navi, movimento e rotte](#8-navi-movimento-e-rotte)
+9. [Squadre](#9-squadre)
+10. [Combattimento](#10-combattimento)
+11. [Relitti, rovine ed estrazione mineraria](#11-relitti-rovine-ed-estrazione-mineraria)
+12. [Colonie](#12-colonie)
+13. [La superficie del pianeta](#13-la-superficie-del-pianeta)
+14. [Edifici](#14-edifici)
+15. [Ricerca](#15-ricerca)
+16. [Spazioporto: varo, riparazioni e potenziamenti](#16-spazioporto-varo-riparazioni-e-potenziamenti)
+17. [Carte](#17-carte)
+18. [Carte speciali](#18-carte-speciali)
+19. [Alieni e nativi](#19-alieni-e-nativi)
+20. [Conquista](#20-conquista)
+21. [Punteggio e vittoria](#21-punteggio-e-vittoria)
+22. [Audio](#22-audio)
+23. [Scorciatoie da tastiera](#23-scorciatoie-da-tastiera)
+24. [Consigli strategici](#24-consigli-strategici)
+
+---
+
+## 1. Avvio rapido
+
+Con Docker:
+
+```bash
+docker compose up -d --build
+```
+
+Poi apri `http://<indirizzo-del-server>:8080`. Le partite si salvano nel volume `partite` e sopravvivono al riavvio del container.
+
+Senza Docker serve Node 18 o superiore, senza dipendenze da installare:
+
+```bash
+node server/server.js          # porta 8080
+PORT=3000 node server/server.js
+```
+
+Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy. Il gioco usa Server-Sent Events: con nginx disattiva il buffering su `/api/stream`.
+
+## 2. Creare e unirsi a una partita
+
+1. Nella schermata iniziale scrivi il tuo nome e premi **Crea una partita**. Ottieni un codice di 5 lettere.
+2. Gli altri giocatori aprono lo stesso indirizzo, inseriscono il codice e premono **Unisciti**, oppure usano il link copiato con **Copia link**.
+3. Nella sala d'attesa ci sono quattro posti al tavolo. Ognuno sceglie la propria fazione dalle schede grandi: ogni scheda mostra la nave tipica, i punti di forza, i punti deboli e le due carte esclusive.
+4. L'host può riempire i posti vuoti con l'**intelligenza artificiale** (pulsante sul posto libero).
+5. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
+
+Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del precedente (60, 64, 68, 72).
+
+## 3. Le fazioni
+
+### SpaceX
+
+*Razzi riutilizzabili e ritmo da startup.*
+
+- **Punti di forza:** +1 movimento a tutte le navi; Navi costano il 5% in meno.
+- **Punti deboli:** -30% produzione di cibo; -20% difesa delle colonie.
+- **Carte esclusive:** Razzi riutilizzabili (Tutte le tue navi +2 movimento in questo turno.); Costellazione satellitare (Rivela 4 esagoni attorno a ogni tua colonia e +6 crediti per colonia.)
+
+### NASA
+
+*Scienza prima di tutto, budget permettendo.*
+
+- **Punti di forza:** +20% scienza; +1 raggio visivo; Parte con un laboratorio.
+- **Punti deboli:** Navi +15% di costo (budget federale); -10% difesa delle colonie.
+- **Carte esclusive:** Telescopio profondo (Rivela tutti i pianeti e satelliti entro 7 esagoni dalla capitale.); Programma lunare (+15 scienza e una nave colonia gratuita nella capitale.)
+
+### Agenzia Spaziale Russa
+
+*Robusta, testarda, costruita per durare.*
+
+- **Punti di forza:** +50% difesa delle colonie; +1 difesa a tutte le navi in combattimento; +50% metalli; Navi -15% di costo (Soyuz); Parte con un incrociatore in più.
+- **Punti deboli:** -20% cibo; Esploratori -1 movimento.
+- **Carte esclusive:** Capsula affidabile (Ripara tutte le tue navi e dà loro +1 movimento.); Stazione orbitale (+15 metalli e tutte le tue colonie tornano a piena integrità.)
+
+### Agenzia Spaziale Cinese
+
+*Pianificazione di lungo periodo, costruzione in massa.*
+
+- **Punti di forza:** Edifici costano il 35% in meno; +30% cibo; +1 Punto Comando per turno.
+- **Punti deboli:** Bottino dai relitti -25%; Esploratori -1 movimento.
+- **Carte esclusive:** Palazzo celeste (I prossimi 2 edifici sono gratuiti.); Via della seta stellare (+5 crediti e +2 cibo per ogni tua colonia.)
+
+## 4. Lo schermo di gioco
+
+- **Barra in alto:** risorse con produzione netta per turno, turno corrente, punteggi, e i pulsanti **Ricerca**, **Carte**, **Speciali**, **Rapporti**, **Audio**, **Regole** e **Fine turno**.
+- **Mano di carte:** in alto, accanto alle risorse. Ogni carta mostra il costo in Punti Comando (PC).
+- **Riquadro «Cosa puoi ancora fare»:** Punti Comando rimasti, navi che possono ancora muovere, ordini di costruzione e spedizioni ancora disponibili.
+- **Mappa a esagoni:** trascina per spostarti e usa la rotellina per lo zoom.
+- **Pannello a destra:** dettagli della nave, della squadra, del pianeta o dell'esagono selezionato, con i pulsanti delle azioni possibili.
+- **Pannello del combattimento e del bottino:** si apre a ogni scontro, recupero o carta speciale ottenuta.
+
+## 5. Il turno
+
+I giocatori giocano a rotazione. All'inizio del tuo turno:
+
+1. **Incassi la produzione** di tutte le colonie, meno i consumi e l'energia di mantenimento degli edifici.
+2. **Peschi** fino al limite di mano: 5 carte, più 1 per ogni Antenna ricevente (massimo +2), più le dottrine.
+3. **Ricevi i Punti Comando:** 3, più i bonus di fazione (Cina +1), più 1 per ogni Linea di assemblaggio o Ripetitore quantico (massimo +3), più le dottrine.
+4. **Le costruzioni avanzano.** Le navi in rotta proseguono da sole e quelle in estrazione consegnano il carico.
+5. Un **rapporto** riassume cosa è successo.
+
+Poi muovi le navi, giochi carte, costruisci, ricerchi ed esplori nell'ordine che preferisci, e premi **Fine turno**. Dopo l'ultimo giocatore si muovono gli alieni. Le colonie danneggiate recuperano 3 punti di integrità per turno.
+
+## 6. Risorse
+
+| Risorsa | Uso principale | Limite |
+| --- | --- | --- |
+| **Crediti** | edifici, navi, riparazioni | nessuno |
+| **Metalli** | edifici, navi, riparazioni | stoccaggio |
+| **Energia** | mantenimento degli edifici, spedizioni (3), potenziamenti | stoccaggio |
+| **Cibo** | sfamare i coloni (1 per colonia) e le abitazioni | stoccaggio |
+| **Acqua** | serre e biodomi | stoccaggio |
+| **Terre rare** | edifici avanzati, potenziamenti, prototipi | stoccaggio |
+| **Scienza** | ricerche, carte del mercato, prototipi | nessuno |
+
+Lo stoccaggio parte da 80 (Modulo di comando) e cresce con magazzini e silos. Se l'**energia va sotto zero** c'è un blackout e la produzione si dimezza: tieni sempre un saldo energetico positivo.
+
+## 7. La mappa
+
+La galassia è una mappa a esagoni di raggio 9, generata a ogni partita. Contiene:
+
+- **Pianeti e lune**, colonizzabili. Ognuno ha tipo, dimensione (piccolo, medio o grande: più zone di superficie), atmosfera, temperatura, gravità e **ricchezza del sottosuolo** per metalli, acqua, cibo e terre rare (da ×0,5 a ×2).
+- **Campi di asteroidi**, da cui si estraggono metalli e terre rare.
+- **Relitti**, da recuperare con un esploratore.
+- **Nebulose**, che costano il doppio del movimento.
+- **Stelle e nidi alieni**, invalicabili.
+
+| Tipo di mondo | Atmosfera | Temperatura | Terreni prevalenti |
+| --- | --- | --- | --- |
+| **Roccioso** | Sottile / Assente | -60 / 30 °C | Pianura, Montagne, Cratere, Giacimento di cristalli |
+| **Desertico** | Secca / Sottile | 20 / 90 °C | Pianura, Montagne, Cratere, Giacimento di cristalli |
+| **Oceanico** | Respirabile / Umida | 5 / 35 °C | Oceano, Pianura, Terreno fertile, Ghiacciaio |
+| **Ghiacciato** | Sottile / Azoto | -180 / -40 °C | Ghiacciaio, Pianura, Cratere, Giacimento di cristalli |
+| **Vulcanico** | Tossica / Solforosa | 120 / 400 °C | Colata lavica, Sorgente termica, Montagne, Pianura |
+| **Rigoglioso** | Respirabile / Densa | 18 / 45 °C | Terreno fertile, Pianura, Oceano, Montagne |
+| **Gigante gassoso** | Idrogeno / Elio | -150 / -90 °C | Strato di nubi, Vortice di tempesta |
+| **Luna rocciosa** | Assente | -170 / 110 °C | Cratere, Pianura, Montagne, Giacimento di cristalli |
+| **Luna ghiacciata** | Assente / Vapore | -200 / -120 °C | Ghiacciaio, Cratere, Sorgente termica, Giacimento di cristalli |
+
+La nebbia di guerra nasconde ciò che le tue navi e colonie non vedono. Antenne, ripetitori, sensori e alcune carte allargano la vista.
+
+## 8. Navi, movimento e rotte
+
+| Nave | Scafo | Attacco | Difesa | Movimento | Vista | Costo base | Ruolo |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Esploratore** | 4 | 1 | 1 | 4 | 3 | 20 Crediti, 12 Metalli | Veloce, vede lontano. Recupera relitti. |
+| **Nave colonia** | 6 | 0 | 0 | 2 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
+| **Incrociatore** | 12 | 4 | 2 | 3 | 2 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
+| **Cargo minerario** | 6 | 0 | 1 | 3 | 2 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
+
+I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che possiedi (fino a −30%).
+
+- **Muovere:** clicca una tua nave, poi uno degli esagoni evidenziati. I puntini sotto la nave sono i passi di movimento rimasti.
+- **Rotte lunghe:** clicca un esagono lontano e premi **«Invia qui la nave»**, oppure fai clic destro sull'esagono. La nave segue la rotta da sola per più turni; sulla mappa vedi il percorso e il turno di arrivo.
+- **Prossima nave** (tasto **N**) seleziona la prossima nave o squadra che può ancora muovere.
+- Ruoli: gli esploratori recuperano relitti, le navi colonia fondano colonie, gli incrociatori combattono, i cargo minerari estraggono.
+
+## 9. Squadre
+
+Più navi tue nello stesso settore possono formare una **squadra** dal pannello della nave.
+
+- **Sulla mappa** la squadra è un unico segnalino a scudo esagonale con le navi in formazione a V, il numero di navi, l'etichetta «SQUADRA n», la barra dello scafo totale e i passi rimasti.
+- **Movimento:** selezionando la squadra la muovi tutta insieme, alla velocità della nave più lenta. Le rotte lunghe valgono per tutta la squadra.
+- **Attacco di squadra:** spara **ogni nave armata** che non ha ancora attaccato, ognuna con il proprio dado contro la difesa del bersaglio. I danni si sommano e il fuoco si ferma appena il bersaglio è distrutto. Il pannello del combattimento mostra un tiro per ogni nave e le schede di tutti i membri.
+- **Contrattacco:** se sopravvive, il bersaglio risponde una sola volta, contro la nave più robusta della squadra. Il Cannone al plasma di quella nave impedisce la risposta.
+- **Attacco singolo:** con «Attacca solo con la nave selezionata» fai fuoco con una sola nave.
+- Puoi sciogliere la squadra in qualsiasi momento. Se tutte le navi vengono distrutte, l'esito è «Squadra distrutta».
+
+## 10. Combattimento
+
+Ogni scontro si risolve con **due dadi a 6 facce**:
+
+- **Attaccante:** attacco della nave (base, potenziamenti e moduli speciali) + 1d6.
+- **Difensore:** difesa (nave, alieno, nido, nativi, o colonia: 1 più un terzo delle sue difese) + 1d6.
+- **Danni** = attacco − difesa + 3, **minimo 1**.
+- Un **6 dell'attaccante** è un **colpo critico**: +2 danni.
+- Un **6 del difensore** è una **manovra evasiva**: danni dimezzati.
+- Se il bersaglio sopravvive e può rispondere, segue il **contrattacco** con le stesse regole.
+
+Ogni nave può attaccare una volta per turno, e l'attacco consuma un passo di movimento. Un esploratore che recupera un relitto ha agito per quel turno. Lo scontro si vede in un pannello animato a fasi (carica, tiri, colpo, esito) con musica di battaglia. Con **«Salta animazione»** o la **barra spaziatrice** vai subito all'esito. **«Rapporti»** ti fa rivedere gli ultimi 15 eventi.
+
+Distruggere un nemico vale **2 punti**.
+
+## 11. Relitti, rovine ed estrazione mineraria
+
+- **Relitti:** porta una nave sul relitto, di solito un esploratore, e premi **Recupera**. Il Drone di recupero raddoppia il bottino. Il bottino può contenere risorse, carte o una carta speciale e vale **2 punti**. La Cina ottiene il 25% in meno.
+- **Rovine aliene:** si trovano esplorando la superficie e danno scienza, risorse o carte speciali.
+- **Estrazione:** porta una nave su un campo di asteroidi e premi **«Avvia l'estrazione»**. La nave resta impegnata (barra arancione sulla mappa) e all'inizio di ogni tuo turno consegna il carico, finché il campo non si esaurisce o le dai un altro ordine.
+  - Cargo minerario: 4 + 2 × densità metalli e 1 terra rara per turno.
+  - Altre navi: 2 + densità metalli.
+  - Il Trapano sonico raddoppia la resa. Quando la riserva finisce, il campo scompare.
+
+## 12. Colonie
+
+- **Fondare:** seleziona la nave colonia. I mondi colonizzabili si illuminano con un cerchio verde e il pannello elenca i più vicini. Portala sopra uno di essi e premi **«Fonda colonia»**. Se ci sono nativi ostili, prima vanno sconfitti o pacificati (carta Diplomazia, o Centro xenologico).
+- **Integrità:** ogni colonia ha 15 punti di integrità più la sua difesa (torrette, scudi, protocolli), modificata dalla fazione. Recupera 3 punti per turno.
+- **Cantieri:** ogni colonia ha 1 cantiere, più 1 per ogni Fabbrica o Linea di assemblaggio e per il protocollo Ascensore orbitale, fino a **4**. Ogni cantiere accetta **un nuovo ordine per turno** e costruisce un edificio alla volta. Gli ordini in più aspettano in coda (massimo 5).
+- **Annullare** una costruzione rimborsa tutto il costo. **Demolire** libera la zona.
+- Sulla mappa, sopra ogni tua colonia, un'etichetta gialla mostra l'edificio in costruzione e i turni che mancano.
+- Ogni colonia vale **5 punti** e ogni edificio **1 punto**.
+
+## 13. La superficie del pianeta
+
+Apri la superficie dal pannello della colonia.
+
+- **Barra in alto:** integrità, difesa, cantieri e ordini rimasti, spedizione, stoccaggio, e la produzione netta per ogni risorsa (produzione, consumi, scorte).
+- **Griglia delle zone:** all'inizio conosci solo le zone attorno all'atterraggio. Una **spedizione** (una per colonia per turno, costa 3 energia) esplora una zona nuova e può trovare rovine o risorse.
+- **Pannello a destra:** cliccando una zona vedi il terreno con i suoi bonus e la scheda completa di ogni edificio possibile:
+  - cosa produrrebbe proprio lì, con il perché dei numeri (terreno, sottosuolo, fazione);
+  - cosa consuma e quali effetti speciali ha;
+  - il costo confrontato con le tue risorse e il tempo di costruzione;
+  - la ricerca richiesta e il motivo per cui il pulsante è bloccato.
+- Gli edifici **ideali** per quella zona compaiono per primi e quelli bloccati per ultimi.
+
+### Terreni
+
+| Terreno | Costruibile | Bonus |
+| --- | --- | --- |
+| **Pianura** | sì | — |
+| **Montagne** | sì | miniere ×2 |
+| **Cratere** | sì | — |
+| **Ghiacciaio** | sì | estrattori di ghiaccio ×2 |
+| **Terreno fertile** | sì | biodomi ×2 |
+| **Giacimento di cristalli** | sì | raffinerie ×2 |
+| **Sorgente termica** | sì | centrali geotermiche ×2 |
+| **Rovine aliene** | sì | laboratori ×2 |
+| **Oceano** | solo dissalazione | — |
+| **Colata lavica** | solo geotermia | — |
+| **Strato di nubi** | sì | — |
+| **Vortice di tempesta** | no | — |
+
+Sui **giganti gassosi** si costruisce solo sullo strato di nubi, e solo gli edifici fluttuanti (segnati «anche sui giganti gassosi» nelle tabelle) e il Collettore di gas.
+
+La resa di miniere, trivelle, estrattori, dissalatori, raffinerie, serre e biodomi è moltiplicata per la **ricchezza del sottosuolo** del pianeta in quella risorsa: ×0,5, ×1, ×1,5 o ×2.
+
+## 14. Edifici
+
+Il **Modulo di comando** viene posato all'atterraggio e non si costruisce. Produce 7 Crediti, 4 Energia, 2 Cibo, 2 Metalli, 1 Acqua, 2 Scienza, dà stoccaggio 80 e difesa 3.
+
+Edifici disponibili dall'inizio: Campo solare, Miniera, Estrattore di ghiaccio, Serra idroponica, Magazzino, Stabilimento abitativo, Laboratorio di ricerca, Torretta difensiva. Tutti gli altri si sbloccano con la ricerca. L'energia di mantenimento si sottrae ogni turno dalla produzione di energia. La Cina paga gli edifici il 35% in meno.
+
+#### Energia
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Campo solare** | 6 Crediti, 10 Metalli | 4 Energia | — | — | 1 | base | — |
+| **Centrale geotermica** | 12 Crediti, 20 Metalli | 6 Energia | — | — | 2 | Ingegneria geotermica | ×2 su Sorgente termica; solo su Sorgente termica, Colata lavica |
+| **Reattore a fusione** | 30 Crediti, 52 Metalli, 10 Terre rare | 16 Energia | — | — | 4 | Fusione nucleare | anche sui giganti gassosi |
+| **Collettore di gas** | 18 Crediti, 26 Metalli | 9 Energia, 1 Terre rare | — | — | 3 | Estrazione atmosferica | solo giganti gassosi |
+
+#### Estrazione
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Miniera** | 7 Crediti, 6 Metalli | 3 Metalli | — | 1 | 1 | base | ×2 su Montagne; dipende dal sottosuolo |
+| **Trivella profonda** | 21 Crediti, 32 Metalli | 6 Metalli, 1 Terre rare | — | 3 | 2 | Industria pesante | dipende dal sottosuolo |
+| **Estrattore di ghiaccio** | 7 Crediti, 10 Metalli | 3 Acqua | — | 1 | 1 | base | ×2 su Ghiacciaio; dipende dal sottosuolo |
+| **Piattaforma di dissalazione** | 12 Crediti, 16 Metalli | 6 Acqua | — | 2 | 2 | Ingegneria geotermica | solo su Oceano; dipende dal sottosuolo |
+| **Raffineria di terre rare** | 18 Crediti, 26 Metalli | 2 Terre rare | — | 3 | 3 | Metallurgia delle terre rare | ×2 su Giacimento di cristalli; dipende dal sottosuolo |
+
+#### Cibo
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Serra idroponica** | 7 Crediti, 10 Metalli | 3 Cibo | 1 Acqua | 1 | 1 | base | anche sui giganti gassosi; dipende dal sottosuolo |
+| **Biodomo agricolo** | 11 Crediti, 13 Metalli | 4 Cibo | 1 Acqua | 1 | 2 | Agronomia spaziale | ×2 su Terreno fertile; dipende dal sottosuolo |
+
+#### Stoccaggio
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Magazzino** | 6 Crediti, 13 Metalli | — | — | — | 1 | base | stoccaggio +100; anche sui giganti gassosi |
+| **Silo criogenico** | 11 Crediti, 18 Metalli | 1 Cibo | — | 1 | 2 | Agronomia spaziale | stoccaggio +70; anche sui giganti gassosi |
+
+#### Stabilimenti
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Stabilimento abitativo** | 12 Crediti, 20 Metalli | 5 Crediti | 2 Cibo | 1 | 2 | base | anche sui giganti gassosi |
+| **Borsa commerciale** | 18 Crediti, 13 Metalli | 7 Crediti | — | 1 | 2 | Radioastronomia | anche sui giganti gassosi |
+
+#### Fabbriche
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Fabbrica** | 15 Crediti, 26 Metalli | 2 Metalli, 2 Crediti | — | 2 | 2 | Industria pesante | +1 cantiere, navi −10% |
+| **Linea di assemblaggio** | 24 Crediti, 39 Metalli | 3 Crediti | — | 3 | 3 | Automazione | PC +1; +1 cantiere |
+| **Spazioporto** | 24 Crediti, 39 Metalli | — | — | 2 | 2 | Industria pesante | anche sui giganti gassosi; varo, riparazioni, potenziamenti |
+
+#### Ricerca
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Laboratorio di ricerca** | 12 Crediti, 20 Metalli | 3 Scienza | — | 2 | 2 | base | ×2 su Rovine aliene; anche sui giganti gassosi |
+| **Centro xenologico** | 15 Crediti, 13 Metalli, 3 Terre rare | 2 Scienza | — | 1 | 3 | Xenobiologia | anche sui giganti gassosi |
+
+#### Riceventi
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Antenna ricevente** | 9 Crediti, 13 Metalli | 1 Scienza | — | 1 | 2 | Radioastronomia | vista +3; mano +1 |
+| **Ripetitore quantico** | 21 Crediti, 26 Metalli, 6 Terre rare | 2 Scienza | — | 2 | 4 | Comunicazione quantica | vista +2; PC +1; anche sui giganti gassosi |
+
+#### Difesa
+
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Torretta difensiva** | 9 Crediti, 20 Metalli | — | — | 1 | 2 | base | difesa +4; anche sui giganti gassosi |
+| **Scudo planetario** | 24 Crediti, 39 Metalli, 5 Terre rare | — | — | 4 | 4 | Campi di forza | difesa +10; anche sui giganti gassosi |
+
+## 15. Ricerca
+
+Dal pulsante **Ricerca** spendi scienza per sbloccare nuovi edifici e potenziamenti. Ogni ricerca si completa subito. Alcune richiedono ricerche precedenti. Ogni 10 scienza spesa (ricerche e carte) vale **1 punto**. Le ricerche di livello più alto sbloccano edifici che richiedono più turni di costruzione.
+
+| Ricerca | Costo (scienza) | Richiede | Sblocca |
+| --- | --- | --- | --- |
+| **Ingegneria geotermica** | 20 | — | Centrale geotermica, Piattaforma di dissalazione |
+| **Agronomia spaziale** | 20 | — | Biodomo agricolo, Silo criogenico |
+| **Radioastronomia** | 24 | — | Antenna ricevente, Borsa commerciale |
+| **Industria pesante** | 30 | — | Fabbrica, Trivella profonda, Spazioporto |
+| **Xenobiologia** | 36 | Radioastronomia | Centro xenologico |
+| **Metallurgia delle terre rare** | 40 | Industria pesante | Raffineria di terre rare |
+| **Estrazione atmosferica** | 40 | Ingegneria geotermica | Collettore di gas |
+| **Automazione** | 50 | Industria pesante | Linea di assemblaggio |
+| **Campi di forza** | 60 | Metallurgia delle terre rare | Scudo planetario |
+| **Comunicazione quantica** | 70 | Radioastronomia, Metallurgia delle terre rare | Ripetitore quantico |
+| **Fusione nucleare** | 80 | Ingegneria geotermica, Metallurgia delle terre rare | Reattore a fusione |
+
+## 16. Spazioporto: varo, riparazioni e potenziamenti
+
+In una colonia con **Spazioporto** puoi:
+
+- **Varare navi**, se l'orbita non è occupata da nemici.
+- **Riparare** una nave ferma sulla colonia: 1 credito e 1 metallo per ogni punto di scafo mancante.
+- **Potenziare** una nave, una volta per tipo di potenziamento:
+
+| Potenziamento | Ricerca | Costo | Effetto |
+| --- | --- | --- | --- |
+| **Sensori a lungo raggio** | Radioastronomia | 12 Crediti, 8 Metalli | +1 raggio visivo. |
+| **Corazza rinforzata** | Industria pesante | 15 Crediti, 25 Metalli | +1 difesa e +3 scafo. |
+| **Cannoni migliorati** | Metallurgia delle terre rare | 20 Crediti, 20 Metalli, 3 Terre rare | +1 attacco. |
+| **Propulsori ionici** | Automazione | 20 Crediti, 15 Metalli, 10 Energia | +1 movimento. |
+| **Scudi deflettori** | Campi di forza | 25 Crediti, 20 Metalli, 5 Terre rare | +2 difesa. |
+| **Testate a fusione** | Fusione nucleare | 30 Crediti, 25 Metalli, 6 Terre rare | +2 attacco. |
+
+## 17. Carte
+
+Ogni fazione parte con un mazzo base di 12 carte e due carte esclusive. Giocare una carta costa **Punti Comando**. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocarla. Le carte giocate finiscono negli scarti e tornano nel mazzo quando si rimescola. Puoi anche scartare una carta.
+
+Dal pulsante **Carte** si apre il **mercato**: 4 carte acquistabili con la scienza, che vanno nei tuoi scarti. Rinnovare il mercato costa 3 scienza.
+
+| Carta | Tipo | PC | Prezzo (scienza) | Dove si trova | Effetto |
+| --- | --- | --- | --- | --- | --- |
+| **Spinta ionica** | Flotta | 1 | 6 | mazzo iniziale ×2, mercato | La nave selezionata ottiene +3 movimento. |
+| **Contratto minerario** | Risorse | 1 | 6 | mazzo iniziale ×1, mercato | +14 metalli. |
+| **Finanziamento governativo** | Risorse | 1 | 6 | mazzo iniziale ×2, mercato | +20 crediti. |
+| **Celle a combustibile** | Risorse | 1 | 6 | mazzo iniziale ×1, mercato | +14 energia. |
+| **Rifornimento viveri** | Risorse | 1 | 6 | mazzo iniziale ×1, mercato | +10 cibo e +8 acqua. |
+| **Scansione profonda** | Esplorazione | 1 | 8 | mazzo iniziale ×1, mercato | Rivela 4 esagoni attorno all'esagono selezionato. |
+| **Costruzione rapida** | Costruzione | 1 | 10 | mazzo iniziale ×1, mercato | Il prossimo edificio costa la metà. |
+| **Salva di missili** | Combattimento | 2 | 10 | mazzo iniziale ×1, mercato | 6 danni a una nave nemica o aliena adiacente alla nave selezionata. |
+| **Scudi deflettori** | Combattimento | 1 | 8 | mazzo iniziale ×1, mercato | +5 scafo alla nave selezionata, anche oltre il massimo. |
+| **Riparazioni d'emergenza** | Flotta | 1 | 8 | mercato | Ripara completamente la nave selezionata. |
+| **Squadra di sbarco** | Colonizzazione | 2 | 14 | mercato | La nave selezionata fonda una colonia dove si trova, anche se non è una nave colonia (la nave resta). |
+| **Svolta scientifica** | Ricerca | 1 | 8 | mercato | +12 scienza. |
+| **Pianificazione strategica** | Comando | 0 | 8 | mazzo iniziale ×1, mercato | Pesca 2 carte. |
+| **Contatto xenologico** | Diplomazia | 2 | 12 | mercato | Pacifica i nativi del pianeta selezionato, oppure scaccia una nave aliena adiacente alla nave selezionata. |
+| **Spionaggio industriale** | Intrigo | 2 | 12 | mercato | Ruba 15 crediti e 8 scienza alla fazione più ricca. |
+| **Cantiere d'emergenza** | Flotta | 3 | 16 | mercato | Un incrociatore gratuito nella tua capitale. |
+| **Lancio di sonda** | Flotta | 1 | 8 | mercato | Un esploratore gratuito nella tua capitale. |
+| **Bombardamento orbitale** | Combattimento | 2 | 12 | mercato | 8 danni a nativi, nido alieno o colonia nemica nell'esagono selezionato, se una tua nave è lì o accanto. |
+| **Mercato nero** | Intrigo | 1 | 8 | mercato | Paga 15 crediti, ottieni 6 terre rare. |
+| **Squadra di recupero** | Esplorazione | 1 | 10 | mercato | Recupera con bottino doppio un relitto entro 2 esagoni dalla nave selezionata. |
+| **Terraformazione** | Costruzione | 2 | 16 | mercato | Aumenta di 1 la ricchezza di cibo e acqua del pianeta selezionato (se è tuo). |
+| **Sovraccarico produttivo** | Risorse | 2 | 14 | mercato | Riscuoti subito di nuovo la produzione di una tua colonia selezionata. |
+| **Razzi riutilizzabili** | Fazione | 1 | — | esclusiva SpaceX | Tutte le tue navi +2 movimento in questo turno. |
+| **Costellazione satellitare** | Fazione | 2 | — | esclusiva SpaceX | Rivela 4 esagoni attorno a ogni tua colonia e +6 crediti per colonia. |
+| **Telescopio profondo** | Fazione | 1 | — | esclusiva NASA | Rivela tutti i pianeti e satelliti entro 7 esagoni dalla capitale. |
+| **Programma lunare** | Fazione | 2 | — | esclusiva NASA | +15 scienza e una nave colonia gratuita nella capitale. |
+| **Capsula affidabile** | Fazione | 1 | — | esclusiva Agenzia Spaziale Russa | Ripara tutte le tue navi e dà loro +1 movimento. |
+| **Stazione orbitale** | Fazione | 2 | — | esclusiva Agenzia Spaziale Russa | +15 metalli e tutte le tue colonie tornano a piena integrità. |
+| **Palazzo celeste** | Fazione | 2 | — | esclusiva Agenzia Spaziale Cinese | I prossimi 2 edifici sono gratuiti. |
+| **Via della seta stellare** | Fazione | 1 | — | esclusiva Agenzia Spaziale Cinese | +5 crediti e +2 cibo per ogni tua colonia. |
+
+## 18. Carte speciali
+
+Ci sono 26 carte speciali, comuni, rare o leggendarie (probabilità 70%, 25% e 5%). Si equipaggiano dal pulsante **Speciali**:
+
+- **Moduli nave:** si montano su una tua nave. Il numero di slot dipende dal tipo di nave, e alcuni moduli servono solo su navi armate.
+- **Protocolli colonia:** 1 per colonia.
+- **Dottrine:** 2 per tutto l'impero.
+
+Si ottengono dai relitti, dalle rovine aliene, distruggendo i nidi o dal **laboratorio prototipi** (8 terre rare e 15 scienza). Ogni fazione parte con una carta speciale comune.
+
+#### Modulo nave
+
+| Carta speciale | Rarità | Effetto |
+| --- | --- | --- |
+| **Motore a curvatura** | Rara | +2 movimento a ogni turno. |
+| **Cannone a rotaia** | Comune | +2 attacco. Serve una nave armata. |
+| **Scafo in grafene** | Comune | +6 scafo massimo. |
+| **Occultamento olografico** | Rara | Gli alieni non vedono questa nave e non la attaccano. |
+| **Drone di recupero** | Comune | Bottino doppio quando questa nave recupera un relitto. |
+| **Sonde a sciame** | Comune | +2 raggio visivo. |
+| **Rostro al plasma** | Rara | Chi viene attaccato da questa nave non può rispondere al fuoco. |
+| **Nanoriparatori** | Comune | Ripara 2 scafo all'inizio di ogni turno. |
+| **Trivella a ultrasuoni** | Comune | Estrazione dagli asteroidi doppia per questa nave. |
+| **Vela fotonica** | Comune | Le nebulose non rallentano questa nave. |
+| **Cuore di Vorr** | Leggendaria | Un cristallo vivo strappato a un colosso: +4 attacco e +8 scafo. |
+| **Salto quantico** | Leggendaria | Una volta per turno la nave può saltare in un esagono esplorato entro 6, ignorando ostacoli. |
+
+#### Protocollo colonia
+
+| Carta speciale | Rarità | Effetto |
+| --- | --- | --- |
+| **Ascensore spaziale** | Rara | +1 cantiere in questa colonia. |
+| **Bioreattore simbiotico** | Comune | +4 cibo e +2 acqua a turno. |
+| **Cupola geodetica** | Comune | +8 difesa. |
+| **Banca dati aliena** | Rara | +4 scienza a turno. |
+| **Fonderia orbitale** | Comune | +5 metalli a turno. |
+| **Borsa galattica** | Comune | +6 crediti a turno. |
+| **Reattore a punto zero** | Leggendaria | +15 energia a turno, senza consumi. |
+| **Scudo temporale** | Leggendaria | La colonia non può essere distrutta né conquistata: l'integrità non scende sotto 1. |
+
+#### Dottrina
+
+| Carta speciale | Rarità | Effetto |
+| --- | --- | --- |
+| **Dottrina dei pionieri** | Comune | Tutti i tuoi esploratori +2 movimento. |
+| **Mente alveare** | Rara | +1 Punto Comando a ogni turno. |
+| **Archivio infinito** | Rara | +1 carta in mano. |
+| **Patto xenologico** | Rara | Gli alieni fanno 1 danno in meno a navi e colonie. |
+| **Economia di guerra** | Comune | +10 crediti per ogni nemico o alieno distrutto. |
+| **Cronometria** | Leggendaria | Tutte le costruzioni richiedono 1 turno in meno (minimo 1). |
+
+## 19. Alieni e nativi
+
+Gli alieni escono dai **nidi**, invalicabili e con difesa 2, e attaccano navi e colonie dopo il turno dell'ultimo giocatore. Distruggere un nido dà scienza e punti e può dare una carta speciale.
+
+| Alieno | Scafo | Attacco | Difesa | Movimento | Descrizione |
+| --- | --- | --- | --- | --- | --- |
+| **Sciame Xilid** | 5 | 3 | 1 | 3 | Insettoidi telepatici: veloci e fragili, colpiscono in branco. |
+| **Colosso Vorr** | 14 | 5 | 3 | 1 | Entità cristalline: lente ma devastanti. |
+| **Predoni Umbrali** | 8 | 4 | 2 | 2 | Nomadi che vivono tra i relitti e saccheggiano le colonie. |
+
+Alcuni pianeti sono abitati da **nativi** ostili (difesa 2). Per colonizzare quei pianeti devi prima sconfiggere i nativi o pacificarli.
+
+| Nativi | Resistenza | Descrizione |
+| --- | --- | --- |
+| **Nativi Kesh** | 10 | Tribù sotterranee che difendono il loro mondo con armi biologiche. |
+| **Alveare Thorn** | 14 | Una mente collettiva che considera ogni atterraggio un'invasione. |
+| **Coscienza Lumen** | 8 | Esseri di luce: si possono pacificare con il contatto xenologico. |
+
+## 20. Conquista
+
+Un incrociatore (o una squadra armata) che porta a zero l'integrità di una colonia nemica la **conquista** con tutti i suoi edifici. Torrette, scudi e il protocollo Cupola difensiva rendono le colonie molto più difficili da prendere. La Russia ha +50% di difesa delle colonie.
+
+## 21. Punteggio e vittoria
+
+| Fonte | Punti |
+| --- | --- |
+| Ogni colonia | 5 |
+| Ogni edificio | 1 |
+| Ogni relitto recuperato | 2 |
+| Ogni nemico distrutto | 2 |
+| Ogni 10 scienza spesa | 1 |
+
+Chi raggiunge **180 punti** vince, ma il round si chiude sempre: tutti giocano lo stesso numero di turni. Se più giocatori superano la soglia vince il punteggio più alto. Se nessuno arriva a 180, al **turno 120** vince chi ha più punti. Un giocatore che resta senza colonie e senza navi colonia è eliminato.
+
+## 22. Audio
+
+Il pulsante **Audio** in alto apre i comandi:
+
+- **Musica:** interruttore e volume. La musica ambient lascia il posto a un tema di battaglia durante ogni scontro.
+- **Effetti:** interruttore, volume e un pulsante di prova. Ci sono suoni per dadi, colpi, critici, schivate, esplosioni, vittorie e sconfitte. Il bottino ha monete per le risorse, un fruscio per le carte e un arpeggio per le carte speciali, e c'è un suono anche per l'inizio del tuo turno.
+
+Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazioni restano salvate nel browser.
+
+## 23. Scorciatoie da tastiera
+
+| Tasto | Azione |
+| --- | --- |
+| **N** | prossima nave o squadra che può muovere |
+| **Barra spaziatrice** | salta l'animazione del combattimento |
+| **Clic destro** su un esagono | invia lì la nave o la squadra selezionata |
+| **Rotellina** | zoom della mappa |
+
+## 24. Consigli strategici
+
+- **Espandi presto:** ogni colonia vale 5 punti e moltiplica la produzione. Usa gli esploratori per trovare mondi ricchi.
+- **Guarda il terreno:** un edificio sul terreno giusto rende il doppio, e un sottosuolo ricco fino a ×2. Il pannello della superficie mette in cima le scelte ideali.
+- **Energia sempre positiva:** il blackout dimezza la produzione.
+- **Cantieri:** le Fabbriche danno un cantiere in più e navi meno care, e spesso conviene costruirle presto.
+- **Scienza:** le ricerche sbloccano edifici e valgono punti. Le carte del mercato rafforzano il mazzo.
+- **Squadre:** due o tre incrociatori insieme abbattono nidi e colonie in un solo turno e incassano un solo contrattacco.
+- **Difendi le colonie di confine** con torrette e scudi: una colonia conquistata passa al nemico con tutti i suoi punti.

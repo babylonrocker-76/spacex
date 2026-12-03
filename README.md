@@ -36,7 +36,7 @@ node server/server.js        # porta 8080, oppure PORT=3000 node server/server.j
 3. Ognuno sceglie la propria fazione; l'host può riempire i posti liberi con l'intelligenza artificiale.
 4. L'host avvia la partita. I turni sono a rotazione; se qualcuno si disconnette, l'host può saltare il suo turno.
 
-Le regole complete sono nel pulsante **Regole** dentro il gioco.
+Le regole complete sono nel pulsante **Regole** dentro il gioco e nel [manuale di gioco](MANUALE.md), con tutte le tabelle di fazioni, navi, edifici, ricerche e carte.
 
 ## Struttura
 
