@@ -114,6 +114,13 @@
     }).join('');
     $('#btnAddAI').style.display = isHost && V.seats.length < 4 ? '' : 'none';
     $('#btnStart').style.display = isHost ? '' : 'none';
+    const op = V.opts || { victory: 'std', size: 'm' };
+    const optCard = (grp, k, o, extra) => `<button class="lopt ${op[grp] === k ? 'on' : ''}" data-opt="${grp}" data-v="${k}" ${isHost ? '' : 'disabled'} aria-pressed="${op[grp] === k}"><span class="lopt-ic">${extra}</span><span><b>${esc(o.n)}</b><small>${esc(o.d)}</small></span></button>`;
+    const galPic = r => `<svg viewBox="-20 -20 40 40" width="46" height="46"><circle r="${r}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/><circle r="2.5" fill="#ffe08a"/>${[0, 1, 2, 3, 4, 5].slice(0, Math.round(r / 3)).map(i => `<circle cx="${Math.cos(i * 1.7) * r * 0.7}" cy="${Math.sin(i * 1.7) * r * 0.7}" r="1.6" fill="currentColor"/>`).join('')}</svg>`;
+    $('#lobbyOpts').innerHTML = `<div class="lgrp"><label>Condizioni di vittoria</label><div class="lrow">${Object.entries(D.VICTORY).map(([k, o]) => optCard('victory', k, o, G.icon(k === 'std' ? 'star' : 'atk'))).join('')}</div></div>
+      <div class="lgrp"><label>Grandezza della galassia</label><div class="lrow">${Object.entries(D.GALAXY).map(([k, o]) => optCard('size', k, { n: o.n, d: `${o.d} Raggio ${o.rad} settori.` }, galPic(k === 's' ? 9 : k === 'm' ? 13 : 17))).join('')}</div></div>
+      ${isHost ? '' : '<p class="hint">Le regole le sceglie l\'host.</p>'}`;
+    document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => lobbyCall('options', { [b.dataset.opt]: b.dataset.v }));
     $('#lobbyNote').textContent = isHost ? `${V.seats.length} su 4 posti occupati. Puoi avviare anche da solo contro l'IA.` : 'In attesa che l\'host avvii la partita.';
     document.querySelectorAll('[data-fid]').forEach(b => b.onclick = () => lobbyCall('faction', { fid: +b.dataset.fid }));
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => lobbyCall('remove', { seat: +b.dataset.rm }));
@@ -168,7 +175,8 @@
       return `<span class="r" title="${esc(r.n)}${capped ? ' (massimo ' + cap + ')' : ''}: ${n >= 0 ? '+' : ''}${n} a turno"><span class="ri" style="color:${r.c}">${G.icon(r.k)}</span><span class="rv"><b class="num">${Math.floor(p.res[r.k])}</b><small class="${n < 0 ? 'neg' : n > 0 ? 'pos' : ''}">${n >= 0 ? '+' : ''}${n}</small><em>${esc(r.n)}</em></span></span>`;
     }).join('');
     const curSeat = V.seats[V.cur];
-    $('#turnInfo').innerHTML = `<span class="tn">Turno <b>${V.turn}</b></span>` + (myTurn() ? '<span class="who me">Tocca a te</span>' : `<span class="who">Tocca a <b>${esc(curSeat.name)}</b></span>`);
+    const vm = V.opts && V.opts.victory === 'annihil';
+    $('#turnInfo').innerHTML = `<span class="tn">Turno <b>${V.turn}</b></span><span class="vmode" title="${esc(D.VICTORY[vm ? 'annihil' : 'std'].d)}">${vm ? 'Annientamento' : '180 punti'} · galassia ${esc(D.GALAXY[(V.opts && V.opts.size) || 'm'].n.toLowerCase())}</span>` + (myTurn() ? '<span class="who me">Tocca a te</span>' : `<span class="who">Tocca a <b>${esc(curSeat.name)}</b></span>`);
     $('#btnEnd').disabled = !myTurn();
     // segnale sonoro quando tocca a te (non al primo caricamento della pagina)
     const tk = V.phase === 'play' && myTurn() ? V.turn : null;
@@ -412,7 +420,7 @@
       html += `<p class="hint">${grp.length > 1 ? 'Clicca un esagono colorato per muovere subito tutta la squadra (alla velocità della nave più lenta), oppure un esagono lontano per impostare una rotta comune.' : 'Clicca un esagono colorato per muoverla subito, oppure un esagono lontano per impostare una rotta.'}</p>`;
     }
     html = `<section class="pc sel">${html}</section>`;
-    html += abilityCard(su) + nebulaCard(su, here) + miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
+    html += invadeCard(su, here) + abilityCard(su) + nebulaCard(su, here) + miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
     if (sd.colonizer) html += colonyHelp(su);
     return html;
   }
@@ -469,21 +477,28 @@
   // spazioporto: navi divise per classe, con i requisiti di livello
   function portCard(o, st) {
     const p = me(), col = myFac().color;
-    const groups = { war: [], civ: [], ind: [], super: [] };
+    const groups = { war: [], civ: [], ind: [], ground: [], super: [] };
     for (const sid of Object.keys(D.SHIPS)) groups[D.shipCls(sid)].push(sid);
     const row = sid => {
       const sd = D.SHIPS[sid], cost = R.shipCost(sid, p, p.totals.factories);
-      const reqs = R.shipReqs(sid, st, p, V.units.some(u => u.s === V.you && u.type === sid));
-      const reqOk = reqs.every(x => x.ok), afford = R.canAfford(p.res, cost), ok = myTurn() && reqOk && afford;
+      const queued = Object.values(V.hexes).some(h => h.obj && h.obj.owner === V.you && h.obj.col && (h.obj.col.yard || []).some(x => x.ship === sid));
+      const reqs = R.shipReqs(sid, st, p, V.units.some(u => u.s === V.you && u.type === sid) || queued);
+      const qfull = (o.col.yard || []).length >= D.SHIP_QUEUE;
+      const reqOk = reqs.every(x => x.ok), afford = R.canAfford(p.res, cost), ok = myTurn() && reqOk && afford && !qfull;
+      const bt = D.shipTime(sid, R.faction(p));
       const lvl = sd.port || 1;
-      const stats = `<span class="shst">${IC('hull')}${sd.hp}</span><span class="shst">${IC('atk')}${sd.atk}</span><span class="shst">${IC('def')}${sd.def}</span><span class="shst">${IC('move')}${sd.mp}</span>`;
+      const stats = `<span class="shst">${IC('hull')}${sd.hp}</span><span class="shst">${IC('atk')}${sd.atk}</span><span class="shst">${IC('def')}${sd.def}</span><span class="shst">${IC('move')}${sd.mp}</span>${sd.gatk ? `<span class="shst gk" title="Forza d'invasione">${IC('colony')}${sd.gatk}${sd.sup ? ' +' + sd.sup : ''}</span>` : ''}<span class="shst bt" title="Turni di costruzione">${IC('hourglass')}${bt}</span>`;
       const miss = reqs.filter(x => !x.ok);
       return `<div class="shrow ${reqOk ? '' : 'locked'} ${sd.super ? 'super' : ''}"><img src="${G.shipURL({ type: sid }, col)}" alt=""><div class="shb"><div class="shh"><b>${esc(sd.n)}</b><span class="lvb l${lvl}">porto ${ROMAN[lvl]}</span>${sd.unique ? '<span class="lvb uq">unica</span>' : ''}</div><div class="shs">${stats}</div><small>${esc(sd.d)}</small>
         ${sd.super ? `<ul class="reqs">${reqs.map(x => `<li class="${x.ok ? 'ok' : 'no'}">${IC(x.ok ? 'check' : 'x')}${esc(x.t)}</li>`).join('')}</ul>` : miss.length ? `<small class="noc">Serve: ${esc(miss.map(x => x.t).join(', '))}</small>` : ''}
-        <small class="cost ${afford ? '' : 'noc'}">${esc(R.costText(cost))}</small></div><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Vara</button></div>`;
+        <small class="cost ${afford ? '' : 'noc'}">${esc(R.costText(cost))}</small></div><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Ordina<small>${bt} turn${bt === 1 ? 'o' : 'i'}</small></button></div>`;
     };
+    const docks = D.DOCKS[Math.min(3, st.port)];
+    const yq = o.col.yard || [];
+    const hk = Object.keys(V.hexes).find(k => V.hexes[k].obj === o);
+    const qHTML = `<div class="yq"><div class="yqh">${IC('build')}<b>Cantiere navale</b><span>${docks} scal${docks === 1 ? 'o' : 'i'} di varo · ${yq.length}/${D.SHIP_QUEUE} ordini</span></div>${yq.length ? yq.map((x, i) => { const on = i < docks, pct = Math.round((x.tot - x.left) / x.tot * 100); return `<div class="yqr ${on ? '' : 'wait'}"><img src="${G.shipURL({ type: x.ship }, col)}" alt=""><div><b>${esc(D.SHIPS[x.ship].n)}</b><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span><small>${on ? (x.left === 1 ? 'Varo al tuo prossimo turno' : `Mancano ${x.left} turni su ${x.tot}`) : 'In attesa di uno scalo libero'}</small></div>${myTurn() ? `<button class="small ghost" data-a="cancelship" data-i="${i}" data-k="${hk}" title="Annulla e rimborsa">${IC('x')}</button>` : ''}</div>`; }).join('') : '<p class="hint">Nessuna nave in costruzione. Ogni nave richiede da 1 a 8 turni; lo spazioporto di livello II e III ha più scali che lavorano in parallelo.</p>'}</div>`;
     const lvTxt = st.port >= 3 ? 'Livello III: tutte le navi disponibili.' : `Livello ${ROMAN[st.port]}: potenzia lo spazioporto dalla superficie per sbloccare nuove navi.`;
-    return card(`Spazioporto · livello ${ROMAN[st.port]}`, 'fleet', `<p class="hint">${lvTxt}</p>` + ['war', 'civ', 'ind', 'super'].map(k => `<h4 class="shcat">${esc(D.SHIP_CLS[k])}</h4><div class="shlist">${groups[k].map(row).join('')}</div>`).join(''), 'port');
+    return card(`Spazioporto · livello ${ROMAN[st.port]}`, 'fleet', `<p class="hint">${lvTxt}</p>` + qHTML + ['war', 'civ', 'ind', 'ground', 'super'].map(k => `<h4 class="shcat">${esc(D.SHIP_CLS[k])}</h4><div class="shlist">${groups[k].map(row).join('')}</div>`).join(''), 'port');
   }
   // capacità speciali della super nave
   function abilityCard(su) {
@@ -508,6 +523,25 @@
       body += `<div class="abil ${rd ? '' : 'cd'}"><div class="abh">${IC(ab === 'hyper' ? 'warp' : ab === 'nuke' ? 'nuke' : 'moon')}<b>${esc(A.n)}</b><span class="lvb ${rd ? 'ok' : ''}">${rd ? 'pronto' : 'pronto al turno ' + su.cd[ab]}</span></div><small>${esc(A.d)} Ricarica: ${A.cd} turni.</small><div class="abacts">${acts}</div></div>`;
     }
     return card('Armi e motori della super nave', 'nuke', body, 'super');
+  }
+  // invasione di terra: le truppe in orbita sbarcano sul pianeta
+  function invadeCard(su, here) {
+    const o = here.obj;
+    if (!D.SHIPS[su.type].gatk || !o || !(o.kind === 'planet' || o.kind === 'moon')) return '';
+    const enemyCol = o.owner !== null && o.owner !== undefined && o.owner !== V.you;
+    if (!enemyCol && !o.natives) return '';
+    const troops = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && D.SHIPS[x.type].gatk && !x.acted);
+    const blocked = V.units.some(x => x.q === su.q && x.r === su.r && x.s !== V.you && x.atk > 0);
+    let force = troops.reduce((t, x) => t + D.SHIPS[x.type].gatk, 0);
+    force += troops.reduce((t, x) => t + (D.SHIPS[x.type].sup || 0) * Math.min(3, troops.length - 1), 0);
+    const orb = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && x.atk > 0 && !(D.SHIPS[x.type].gatk && !D.SHIPS[x.type].sup) && !troops.includes(x));
+    const orbV = orb.length ? Math.min(D.ORBIT_SUP_CAP, Math.ceil(orb.reduce((t, x) => t + x.atk, 0) / 3) + orb.reduce((t, x) => t + (D.SHIPS[x.type].orbit || 0), 0)) : 0;
+    const rows = troops.map(x => `<div class="trow2"><img src="${G.shipURL(x, myFac().color)}" alt=""><span>${esc(D.SHIPS[x.type].n)}</span><b>${D.SHIPS[x.type].gatk}${D.SHIPS[x.type].sup ? ` <small>+${D.SHIPS[x.type].sup} supporto</small>` : ''}</b></div>`).join('');
+    const target = enemyCol ? `la colonia di ${esc(V.seats[o.owner].name)} su ${esc(o.name)}` : `i ${esc(o.natives.n)} su ${esc(o.name)}`;
+    return card('Invasione di terra', 'colony', `<p class="desc">Le truppe in orbita possono sbarcare e attaccare ${target}. Forza d'invasione più un dado contro guarnigione più un dado: se vinci prendi il pianeta.</p>
+      <div class="invsum"><div><label>Forza d'invasione</label><b>${force + orbV}</b><small>${troops.length} unità${orbV ? ` + ${orbV} dall'orbita` : ''}</small></div><div class="invvs">contro</div><div><label>Guarnigione</label><b>?</b><small>caserme, bunker, difese e flotta</small></div></div>
+      ${rows}${blocked ? '<p class="note warn">Navi nemiche armate in orbita: prima libera l\'orbita.</p>' : ''}
+      ${myTurn() ? `<div class="actions">${btn('invade', `Sbarca con ${troops.length} unità`, 'colony', 'danger big', troops.length && !blocked ? '' : 'disabled')}</div>` : ''}`, 'inv');
   }
   // collettore di nebulosa
   function nebulaCard(su, here) {
@@ -622,6 +656,8 @@
     if (a === 'repair') { act('repair', { unit: su }); return; }
     if (a === 'upgrade') { act('upgrade', { unit: su, up: ds.up }); return; }
     if (a === 'minestop') { act('mine', { unit: su, stop: true }); return; }
+    if (a === 'cancelship') { act('cancelShip', { hex: ds.k, i: +ds.i }); return; }
+    if (a === 'invade') { act('invade', { unit: su }); return; }
     if (a === 'abil') { const h = V.hexes[ds.k]; act('ability', { unit: su, ab: ds.ab, q: h.q, r: h.r }); return; }
     if (['salvage', 'mine', 'colonize'].includes(a)) act(a, { unit: su });
   }
@@ -737,8 +773,8 @@
     ui.cam = { x, y, z: z || ui.cam.z };
   }
   function fitAll() {
-    const ext = HS * SQ3 * (D.MAP_RADIUS + 1);
-    ui.cam = { x: 0, y: 0, z: Math.min(W / (ext * 2), H / (HS * 1.5 * (D.MAP_RADIUS * 2 + 2))) * 0.98 };
+    const ext = HS * SQ3 * ((V.radius || 9) + 1);
+    ui.cam = { x: 0, y: 0, z: Math.min(W / (ext * 2), H / (HS * 1.5 * ((V.radius || 9) * 2 + 2))) * 0.98 };
   }
   const toWorld = (sx, sy) => [(sx - W / 2) / ui.cam.z + ui.cam.x, (sy - H / 2) / ui.cam.z + ui.cam.y];
   function pixToHex(x, y) {
@@ -1026,7 +1062,7 @@
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
-  const clampZ = z => Math.max(0.25, Math.min(2.6, z));
+  const clampZ = z => Math.max(0.15, Math.min(2.6, z));
   cv.addEventListener('wheel', e => {
     e.preventDefault();
     const [wx, wy] = toWorld(e.offsetX, e.offsetY);
@@ -1526,6 +1562,13 @@
   }
   function eventHTML(ev) {
     if (ev.type === 'combat') return combatHTML(ev);
+    if (ev.inv) {
+      const I = ev.inv, side = (t, parts, roll, tot, cls) => `<div class="invside ${cls}"><h4>${t}</h4>${parts.map(x => `<div><span>${esc(x.n)}</span><b>${x.v >= 0 ? '+' : ''}${x.v}</b></div>`).join('')}<div class="dice"><span>Dado</span><b>${roll}</b></div><div class="tot"><span>Totale</span><b>${tot}</b></div></div>`;
+      return `<header class="ev-head ${I.win ? 'win' : 'lose'} reveal"><span class="ev-ic">${G.icon('colony')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}: ${I.win ? 'vittoria' : 'respinta'}</h2></div></header>
+        <div class="invfx"><div class="invtroops">${I.troops.map(t => `<img src="${G.shipURL({ type: t.type }, myFac().color)}" alt="" title="${esc(t.name)}">`).join('')}</div></div>
+        <div class="invgrid">${side('Truppe sbarcate', I.parts, I.aRoll, I.aTot, 'att')}${side('Guarnigione', I.gar, I.dRoll, I.dTot, 'def')}</div>
+        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${lootHTML(ev)}`;
+    }
     if (ev.sup) return `<header class="ev-head win reveal supev"><span class="ev-ic">${G.icon(ev.sup === 'nuke' ? 'nuke' : 'moon')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}</h2></div></header>
       <div class="supfx ${ev.sup}"><img src="${G.shipURL({ type: ev.ship || 'star' }, myFac().color)}" alt=""><div class="supbeam"></div><div class="supboom"></div></div>
       ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${lootHTML(ev)}`;
@@ -1584,7 +1627,7 @@
   const sc = $('#surfCanvas'), sctx = sc.getContext('2d');
   let SW = 0, SH = 0, sLayout = null;
   const sro = new ResizeObserver(() => { if (ui.surf) drawSurface(); }); sro.observe(sc);
-  function openSurface(k) { ui.surf = k; ui.surfTile = null; $('#surface').classList.remove('hidden'); renderSurface(); }
+  function openSurface(k) { ui.surf = k; ui.surfTile = null; ui.sv = { z: 1, x: 0, y: 0 }; $('#surface').classList.remove('hidden'); renderSurface(); }
   function closeSurface() { ui.surf = null; $('#surface').classList.add('hidden'); }
   $('#surfClose').onclick = closeSurface;
 
@@ -1651,6 +1694,12 @@
     if (bid === 'port') out.fx.push(['fleet', 'Costruisci navi qui', lv >= 3 ? 'livello III: tutte le navi, anche corazzate e super navi' : lv === 2 ? 'livello II: caccia, fregate, bombardieri e navi civili e industriali' : 'livello I: navi di base · ripara e potenzia le navi in orbita']);
     if (bid === 'qlab' || bid === 'alab') out.fx.push(['research', 'Super nave', 'serve, con laboratorio e spazioporto di livello III, per il Distruttore Iperstellare']);
     if (bid === 'xeno') out.fx.push(['alien', 'Danni alieni dimezzati', 'su questa colonia']);
+    if (b.ret) out.fx.push(['atk', `+${Math.round(b.ret * lm)} contrattacco`, 'contro chi attacca la colonia']);
+    if (b.gdef) out.fx.push(['colony', `+${Math.round(b.gdef * lm)} guarnigione`, 'contro le invasioni di terra']);
+    if (b.hpb) out.fx.push(['def', `+${Math.round(b.hpb * lm)} integrità massima`, '']);
+    if (b.silo) out.fx.push(['atk', `${Math.round(b.silo * lm)} danni a 2 navi nemiche`, 'entro 1 esagono, a ogni tuo turno']);
+    if (b.ion) out.fx.push(['move', 'Motori fritti', 'la nave colpita dal contrattacco resta ferma']);
+    if (bid === 'barracks') out.fx.push(['fleet', 'Addestra truppe e mech', 'con uno spazioporto · livello II per i mech, III per il Titano']);
     if (bid === 'cryo') out.fx.push(['food', 'Conserva il cibo', '']);
     if (b.bonus && b.bonus !== terr) out.tips.push(`Su ${D.TERR[b.bonus].n.toLowerCase()} renderebbe il doppio.`);
     if (b.r) out.tips.push(`La resa dipende dalla ricchezza di ${D.RES_NAME[b.r].toLowerCase()} del pianeta: qui è ${RICH_N[o.rich[b.r]].toLowerCase()} (×${fmtN(R.richMult(o.rich[b.r]))}).`);
@@ -1709,8 +1758,10 @@
     sc.width = SW * dpr; sc.height = SH * dpr;
     sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const rad = D.SIZES[o.size].rad;
-    const s = Math.min(SW / (SQ3 * (2 * rad + 1) + 0.4), SH / (3 * rad + 2.4));
-    sLayout = { s, cx: SW / 2, cy: SH / 2 };
+    const sv = ui.sv || (ui.sv = { z: 1, x: 0, y: 0 });
+    const fit = Math.min(SW / (SQ3 * (2 * rad + 1) + 0.4), SH / (3 * rad + 2.4));
+    const s = fit * sv.z;
+    sLayout = { s, fit, cx: SW / 2 + sv.x, cy: SH / 2 + sv.y };
     const g = sctx.createRadialGradient(SW / 2, SH * 0.2, 10, SW / 2, SH / 2, Math.max(SW, SH));
     g.addColorStop(0, G.shade(pt.col[1], -0.3)); g.addColorStop(1, '#03050a');
     sctx.fillStyle = g; sctx.fillRect(0, 0, SW, SH);
@@ -1750,8 +1801,23 @@
       if (ui.surfTile === i) { G.hexPath(sctx, x, y, s - 3); sctx.strokeStyle = '#fff'; sctx.lineWidth = 2.5; sctx.stroke(); }
     });
   }
-  sc.addEventListener('click', e => {
+  // zoom e trascinamento della vista del pianeta
+  const sZoom = (f, mx, my) => {
     if (!sLayout) return;
+    const sv = ui.sv, nz = Math.max(1, Math.min(4, sv.z * f));
+    if (mx === undefined) { mx = SW / 2; my = SH / 2; }
+    const ncx = mx - (mx - sLayout.cx) * nz / sv.z, ncy = my - (my - sLayout.cy) * nz / sv.z;
+    sv.z = nz; sv.x = nz === 1 ? 0 : ncx - SW / 2; sv.y = nz === 1 ? 0 : ncy - SH / 2;
+    drawSurface();
+  };
+  sc.addEventListener('wheel', e => { e.preventDefault(); sZoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
+  let sDrag = null, sMoved = false;
+  sc.addEventListener('pointerdown', e => { sDrag = { x: e.clientX, y: e.clientY, ox: ui.sv.x, oy: ui.sv.y }; sMoved = false; });
+  addEventListener('pointermove', e => { if (!sDrag || !ui.surf) return; const dx = e.clientX - sDrag.x, dy = e.clientY - sDrag.y; if (Math.abs(dx) + Math.abs(dy) > 5) sMoved = true; if (sMoved && ui.sv.z > 1) { ui.sv.x = sDrag.ox + dx; ui.sv.y = sDrag.oy + dy; sc.classList.add('grab'); drawSurface(); } });
+  addEventListener('pointerup', () => { sDrag = null; sc.classList.remove('grab'); });
+  $('#szIn').onclick = () => sZoom(1.35); $('#szOut').onclick = () => sZoom(1 / 1.35); $('#szFit').onclick = () => { ui.sv = { z: 1, x: 0, y: 0 }; drawSurface(); };
+  sc.addEventListener('click', e => {
+    if (!sLayout || sMoved) return;
     const o = V.hexes[ui.surf].obj;
     const x = e.offsetX - sLayout.cx, y = e.offsetY - sLayout.cy, s = sLayout.s;
     const q = (SQ3 / 3 * x - y / 3) / s, r = (2 / 3 * y) / s;

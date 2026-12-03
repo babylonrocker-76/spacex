@@ -140,6 +140,11 @@ async function api(req, res, url) {
       const t = +body.seat;
       if (!isHost || !g.seats[t] || g.seats[t].host) return send(res, 403, { error: 'Non puoi rimuovere questo posto.' });
       g.seats.splice(t, 1);
+    } else if (a === 'options') {
+      if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può cambiare le opzioni.' });
+      g.opts = Object.assign({ victory: 'std', size: 'm' }, g.opts || {});
+      if (body.victory && D.VICTORY[body.victory]) g.opts.victory = body.victory;
+      if (body.size && D.GALAXY[body.size]) g.opts.size = body.size;
     } else if (a === 'start') {
       if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può avviarla.' });
       E.startGame(g);

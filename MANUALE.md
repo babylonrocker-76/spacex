@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 2.6** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 2.7** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.6. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.7. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -27,7 +27,7 @@ Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si es
 17. [Carte](#17-carte)
 18. [Carte speciali](#18-carte-speciali)
 19. [Alieni e nativi](#19-alieni-e-nativi)
-20. [Conquista](#20-conquista)
+20. [Conquista, assedio e invasione](#20-conquista-assedio-e-invasione)
 21. [Punteggio e vittoria](#21-punteggio-e-vittoria)
 22. [Audio](#22-audio)
 23. [Scorciatoie da tastiera](#23-scorciatoie-da-tastiera)
@@ -64,7 +64,23 @@ Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy
 2. Gli altri giocatori aprono lo stesso indirizzo, inseriscono il codice e premono **Unisciti**, oppure usano il link copiato con **Copia link**.
 3. Nella sala d'attesa ci sono quattro posti al tavolo. Ognuno sceglie la propria fazione dalle schede grandi: ogni scheda mostra la nave tipica, i punti di forza, i punti deboli e le due carte esclusive.
 4. L'host può riempire i posti vuoti con l'**intelligenza artificiale** (pulsante sul posto libero).
-5. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
+5. Nella sezione **Regole della partita** l'host sceglie le condizioni di vittoria e la grandezza della galassia (gli altri vedono la scelta in tempo reale):
+
+| Vittoria | Come si vince |
+| --- | --- |
+| **Standard** | Vince chi arriva per primo a 180 punti dominio (o ha più punti al turno 120). |
+| **Annientamento totale** | Vince l'ultima fazione rimasta: bisogna conquistare o distruggere tutte le colonie avversarie. |
+
+| Galassia | Raggio | Settori | Descrizione |
+| --- | --- | --- | --- |
+| **Piccola** | 10 | 331 | Partite rapide, scontri presto. |
+| **Media** | 13 | 547 | Equilibrata: spazio per espandersi. |
+| **Grande** | 16 | 817 | Esplorazione lunga, imperi vasti. |
+
+![Regole della partita](docs/screenshots/20-regole-della-partita.jpg)
+
+   La partita in corso mostra la modalità accanto al numero del turno.
+6. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
 
 Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del precedente (60, 64, 68, 72).
 
@@ -98,7 +114,7 @@ Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del pr
 
 *Pianificazione di lungo periodo, costruzione in massa.*
 
-- **Punti di forza:** Edifici costano il 35% in meno; +30% cibo; +1 Punto Comando per turno.
+- **Punti di forza:** Edifici costano il 35% in meno; +30% cibo; +1 Punto Comando per turno; Navi varate 1 turno prima (minimo 1).
 - **Punti deboli:** Bottino dai relitti -25%; Esploratori -1 movimento.
 - **Carte esclusive:** Palazzo celeste (I prossimi 2 edifici sono gratuiti.); Via della seta stellare (+5 crediti e +2 cibo per ogni tua colonia.)
 
@@ -143,7 +159,10 @@ Lo stoccaggio parte da 80 (Modulo di comando) e cresce con magazzini e silos. Se
 
 ## 7. La mappa
 
-La galassia è una mappa a esagoni di raggio 9, generata a ogni partita. Contiene:
+La galassia è una mappa a esagoni generata a ogni partita, di raggio 10, 13 o 16 settori secondo la grandezza scelta nella sala d'attesa (capitolo 2). Pianeti, nidi alieni e distanze fra le capitali crescono con lei. Contiene:
+
+![Galassia grande](docs/screenshots/21-galassia-grande.jpg)
+
 
 - **Pianeti e lune**, colonizzabili. Ognuno ha tipo, dimensione (piccolo, medio o grande: più zone di superficie), atmosfera, temperatura, gravità e **ricchezza del sottosuolo** per metalli, acqua, cibo e terre rare (da ×0,5 a ×2).
 - **Campi di asteroidi**, da cui si estraggono metalli e terre rare.
@@ -173,6 +192,7 @@ La nebbia di guerra nasconde ciò che le tue navi e colonie non vedono. Antenne,
 | **Nave colonia** | 6 | 0 | 0 | 2 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
 | **Incrociatore** | 12 | 4 | 2 | 3 | 2 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
 | **Cargo minerario** | 6 | 0 | 1 | 3 | 2 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
+| **Fanteria da sbarco** | 6 | 0 | 1 | 3 | 1 | 16 Crediti, 8 Metalli, 6 Cibo | Truppe d'assalto in capsule da sbarco: invadono i pianeti nemici. |
 
 Queste sono le navi dello spazioporto di livello I. Con lo spazioporto di livello II e III si sbloccano altre 13 navi da guerra, civili e industriali e la super nave: sono descritte nel capitolo 16.
 
@@ -245,6 +265,9 @@ Apri la superficie dal pannello della colonia.
   - il costo confrontato con le tue risorse e il tempo di costruzione;
   - la ricerca richiesta e il motivo per cui il pulsante è bloccato.
 - Gli edifici **ideali** per quella zona compaiono per primi e quelli bloccati per ultimi.
+![Zoom della superficie](docs/screenshots/24-zoom-superficie.jpg)
+
+- **Zoom:** usa la rotellina o i pulsanti **+** e **−** in alto a destra della griglia per ingrandire; trascina per spostarti e premi **Intero** per tornare alla vista completa.
 
 ### Terreni
 
@@ -342,6 +365,11 @@ Edifici disponibili dall'inizio: Campo solare, Miniera, Estrattore di ghiaccio, 
 | Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Torretta difensiva** | 9 Crediti, 20 Metalli | — | — | 1 | 2 | base | I–III | difesa +4; anche sui giganti gassosi |
+| **Batteria antinave** | 14 Crediti, 24 Metalli | — | — | 1 | 3 | Difesa planetaria | I–III | difesa +3; contrattacco +3; anche sui giganti gassosi |
+| **Bunker corazzato** | 16 Crediti, 30 Metalli | — | — | 1 | 3 | Difesa planetaria | I–III | guarnigione +4; integrità +8 |
+| **Caserma** | 14 Crediti, 20 Metalli, 4 Cibo | — | — | 1 | 3 | Difesa planetaria | I–III | guarnigione +2 |
+| **Silo missilistico orbitale** | 28 Crediti, 36 Metalli, 4 Terre rare | — | — | 2 | 4 | Balistica orbitale | I–III | difesa +2; missili 4 danni a 2 navi entro 1 esagono |
+| **Cannone ionico** | 30 Crediti, 40 Metalli, 6 Terre rare | — | — | 3 | 5 | Armi ioniche | I–III | difesa +6; contrattacco +4; blocca il movimento della nave colpita; anche sui giganti gassosi |
 | **Scudo planetario** | 24 Crediti, 39 Metalli, 5 Terre rare | — | — | 4 | 4 | Campi di forza | I–III | difesa +10; anche sui giganti gassosi |
 
 ### Livelli degli edifici
@@ -360,7 +388,7 @@ Gli edifici avanzati si possono **potenziare fino al livello III**. Apri la supe
 - Sulla superficie gli edifici potenziati hanno un bollino con il numero romano (azzurro per il II, oro per il III).
 - Lo **spazioporto** di livello II e III sblocca nuove navi (vedi il capitolo 16). Il **laboratorio di ricerca** di livello III è uno dei requisiti della super nave.
 
-Edifici potenziabili: Centrale geotermica, Reattore a fusione, Collettore di gas, Trivella profonda, Raffineria di terre rare, Biodomo agricolo, Borsa commerciale, Fabbrica, Linea di assemblaggio, Spazioporto, Laboratorio di ricerca, Centro xenologico, Antenna ricevente, Ripetitore quantico, Torretta difensiva, Centro di ricerca quantistica, Centro di ricerca atomica, Scudo planetario.
+Edifici potenziabili: Centrale geotermica, Reattore a fusione, Collettore di gas, Trivella profonda, Raffineria di terre rare, Biodomo agricolo, Borsa commerciale, Fabbrica, Linea di assemblaggio, Spazioporto, Laboratorio di ricerca, Centro xenologico, Antenna ricevente, Ripetitore quantico, Torretta difensiva, Centro di ricerca quantistica, Centro di ricerca atomica, Batteria antinave, Bunker corazzato, Caserma, Silo missilistico orbitale, Cannone ionico, Scudo planetario.
 
 ![Potenziamento dello spazioporto](docs/screenshots/16-potenziamento-edificio.jpg)
 
@@ -383,6 +411,10 @@ Dal pulsante **Ricerca** si apre l'**albero tecnologico**: le ricerche sono disp
 | **Campi di forza** | 3 | 60 | Metallurgia delle terre rare | Scudo planetario |
 | **Comunicazione quantica** | 3 | 70 | Radioastronomia, Metallurgia delle terre rare | Ripetitore quantico |
 | **Fusione nucleare** | 3 | 80 | Ingegneria geotermica, Metallurgia delle terre rare | Reattore a fusione |
+| **Difesa planetaria** | 2 | 30 | Industria pesante | Batteria antinave, Bunker corazzato, Caserma, Fanteria da sbarco e mezzi corazzati (con la caserma) |
+| **Balistica orbitale** | 3 | 50 | Difesa planetaria, Metallurgia delle terre rare | Silo missilistico orbitale |
+| **Robotica da combattimento** | 3 | 60 | Automazione, Difesa planetaria | Mech da battaglia, Mech Titano (spazioporto e caserma di livello III) |
+| **Armi ioniche** | 4 | 75 | Campi di forza, Balistica orbitale | Cannone ionico |
 | **Ingegneria delle megastrutture** | 3 | 70 | Automazione | Livello 3 degli edifici avanzati, Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere |
 | **Fisica quantistica avanzata** | 4 | 80 | Comunicazione quantica | Centro di ricerca quantistica |
 | **Fisica atomica** | 4 | 80 | Fusione nucleare | Centro di ricerca atomica |
@@ -394,7 +426,8 @@ Dal pulsante **Ricerca** si apre l'**albero tecnologico**: le ricerche sono disp
 
 In una colonia con **Spazioporto** puoi:
 
-- **Varare navi**, se l'orbita non è occupata da nemici. Il **livello dello spazioporto** decide quali navi puoi varare, e il pannello le divide in navi da guerra, civili, industriali e super nave, mostrando cosa manca per quelle bloccate.
+- **Ordinare navi**, se l'orbita non è occupata da nemici. Il **livello dello spazioporto** decide quali navi puoi varare, e il pannello le divide in navi da guerra, forze di terra, civili, industriali e super nave, mostrando cosa manca per quelle bloccate.
+- **Seguire il cantiere navale:** ogni nave ha i suoi **turni di varo** (colonna «Turni di varo» qui sotto). L'ordine si paga subito ed entra in coda (al massimo 4 ordini per colonia). Gli scali lavorano in parallelo: 2 navi alla volta con lo spazioporto I, 3 navi alla volta con lo spazioporto II, 4 navi alla volta con lo spazioporto III. Puoi annullare un ordine con rimborso completo. Con navi nemiche armate in orbita il cantiere si ferma. La Cina vara ogni nave un turno prima (minimo 1).
 - **Riparare** una nave ferma sulla colonia: 1 credito e 1 metallo per ogni punto di scafo mancante.
 - **Potenziare** una nave, una volta per tipo di potenziamento:
 
@@ -406,28 +439,40 @@ In una colonia con **Spazioporto** puoi:
 | **Propulsori ionici** | Automazione | 20 Crediti, 15 Metalli, 10 Energia | +1 movimento. |
 | **Scudi deflettori** | Campi di forza | 25 Crediti, 20 Metalli, 5 Terre rare | +2 difesa. |
 | **Testate a fusione** | Fusione nucleare | 30 Crediti, 25 Metalli, 6 Terre rare | +2 attacco. |
+| **Bombe orbitali** | Balistica orbitale | 18 Crediti, 16 Metalli | +3 danni contro colonie, nidi e nativi. |
+| **Missili penetranti** | Balistica orbitale | 22 Crediti, 18 Metalli, 3 Terre rare | Ignorano le difese della colonia nel tiro di difesa. |
+| **Testate EMP** | Armi ioniche | 24 Crediti, 20 Metalli, 4 Terre rare | La colonia colpita non risponde al fuoco. |
+
+### Il cantiere navale
+
+![Cantiere navale](docs/screenshots/22-cantiere-navale.jpg)
 
 ### Le navi dello spazioporto
 
-| Nave | Classe | Spazioporto | Scafo | Attacco | Difesa | Movimento | Costo base | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Esploratore** | guerra | livello I | 4 | 1 | 1 | 4 | 20 Crediti, 12 Metalli | Veloce, vede lontano. Recupera relitti. |
-| **Nave colonia** | civile | livello I | 6 | 0 | 0 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
-| **Incrociatore** | guerra | livello I | 12 | 4 | 2 | 3 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
-| **Cargo minerario** | industriale | livello I | 6 | 0 | 1 | 3 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
-| **Stormo di caccia** | guerra | livello II | 6 | 3 | 1 | 5 | 22 Crediti, 14 Metalli | Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare. |
-| **Fregata** | guerra | livello II | 11 | 4 | 2 | 4 | 32 Crediti, 26 Metalli, 6 Energia | Scorta versatile, più rapida di un incrociatore. |
-| **Bombardiere** | guerra | livello II | 9 | 5 | 1 | 3 | 36 Crediti, 28 Metalli, 2 Terre rare | Danni doppi contro colonie, nidi e nativi. Fragile contro le navi. |
-| **Nave di linea** | civile | livello II | 8 | 0 | 1 | 4 | 28 Crediti, 18 Metalli | Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno. |
-| **Nave ospedale** | civile | livello II | 10 | 0 | 1 | 3 | 30 Crediti, 24 Metalli, 6 Cibo | Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini. |
-| **Rimorchiatore minerario** | industriale | livello II | 10 | 0 | 2 | 3 | 34 Crediti, 26 Metalli | Estrae il doppio di un cargo minerario dai campi di asteroidi. |
-| **Collettore di nebulosa** | industriale | livello II | 8 | 0 | 1 | 3 | 30 Crediti, 22 Metalli | Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla. |
-| **Cacciatorpediniere** | guerra | livello III | 16 | 6 | 3 | 4 | 48 Crediti, 44 Metalli, 4 Terre rare | Nave da caccia pesante: veloce e ben armata. |
-| **Corazzata** | guerra | livello III | 26 | 8 | 5 | 2 | 80 Crediti, 80 Metalli, 10 Terre rare, 20 Energia | Il pilastro della flotta: lenta, ma quasi inaffondabile. |
-| **Sfera Nera** | guerra | livello III + «Ingegneria delle megastrutture» | 45 | 11 | 6 | 1 | 200 Crediti, 220 Metalli, 40 Terre rare, 60 Energia | unica · Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi. |
-| **Arca coloniale** | civile | livello III | 14 | 0 | 2 | 2 | 60 Crediti, 50 Metalli, 25 Cibo, 15 Acqua | Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate. |
-| **Nave cantiere** | industriale | livello III | 14 | 0 | 2 | 2 | 50 Crediti, 50 Metalli | Ferma su una tua colonia le dà un cantiere in più (fino a 5). |
-| **Distruttore Iperstellare** | super nave | livello III + «Motore iperspaziale» | 60 | 12 | 6 | 3 | 300 Crediti, 300 Metalli, 60 Terre rare, 120 Energia, 80 Scienza | unica · La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale. |
+| Nave | Classe | Spazioporto | Turni di varo | Scafo | Attacco | Difesa | Movimento | Costo base | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Esploratore** | civile | livello I | 1 | 4 | 1 | 1 | 4 | 20 Crediti, 12 Metalli | Veloce, vede lontano. Recupera relitti. |
+| **Nave colonia** | civile | livello I | 2 | 6 | 0 | 0 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
+| **Incrociatore** | guerra | livello I | 2 | 12 | 4 | 2 | 3 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
+| **Cargo minerario** | industriale | livello I | 1 | 6 | 0 | 1 | 3 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
+| **Stormo di caccia** | guerra | livello II | 1 | 6 | 3 | 1 | 5 | 22 Crediti, 14 Metalli | Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare. |
+| **Fregata** | guerra | livello II | 2 | 11 | 4 | 2 | 4 | 32 Crediti, 26 Metalli, 6 Energia | Scorta versatile, più rapida di un incrociatore. |
+| **Bombardiere** | guerra | livello II | 2 | 9 | 5 | 1 | 3 | 36 Crediti, 28 Metalli, 2 Terre rare | Danni doppi contro colonie, nidi e nativi. Fragile contro le navi. |
+| **Nave di linea** | civile | livello II | 1 | 8 | 0 | 1 | 4 | 28 Crediti, 18 Metalli | Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno. |
+| **Nave ospedale** | civile | livello II | 2 | 10 | 0 | 1 | 3 | 30 Crediti, 24 Metalli, 6 Cibo | Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini. |
+| **Rimorchiatore minerario** | industriale | livello II | 2 | 10 | 0 | 2 | 3 | 34 Crediti, 26 Metalli | Estrae il doppio di un cargo minerario dai campi di asteroidi. |
+| **Collettore di nebulosa** | industriale | livello II | 2 | 8 | 0 | 1 | 3 | 30 Crediti, 22 Metalli | Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla. |
+| **Cacciatorpediniere** | guerra | livello III | 3 | 16 | 6 | 3 | 4 | 48 Crediti, 44 Metalli, 4 Terre rare | Nave da caccia pesante: veloce e ben armata. |
+| **Corazzata** | guerra | livello III | 4 | 26 | 8 | 5 | 2 | 80 Crediti, 80 Metalli, 10 Terre rare, 20 Energia | Il pilastro della flotta: lenta, ma quasi inaffondabile. |
+| **Sfera Nera** | guerra | livello III + «Ingegneria delle megastrutture» | 6 | 45 | 11 | 6 | 1 | 200 Crediti, 220 Metalli, 40 Terre rare, 60 Energia | unica · Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi. |
+| **Arca coloniale** | civile | livello III | 3 | 14 | 0 | 2 | 2 | 60 Crediti, 50 Metalli, 25 Cibo, 15 Acqua | Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate. |
+| **Nave cantiere** | industriale | livello III | 3 | 14 | 0 | 2 | 2 | 50 Crediti, 50 Metalli | Ferma su una tua colonia le dà un cantiere in più (fino a 5). |
+| **Distruttore Iperstellare** | super nave | livello III + «Motore iperspaziale» | 8 | 60 | 12 | 6 | 3 | 300 Crediti, 300 Metalli, 60 Terre rare, 120 Energia, 80 Scienza | unica · La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale. |
+| **Monitore d'assedio** | guerra | livello III + «Balistica orbitale» | 4 | 18 | 6 | 3 | 2 | 60 Crediti, 56 Metalli, 6 Terre rare | Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione appoggiata dall'orbita. |
+| **Fanteria da sbarco** | forze di terra | livello I + caserma I | 1 | 6 | 0 | 1 | 3 | 16 Crediti, 8 Metalli, 6 Cibo | forza d'invasione 4 · Truppe d'assalto in capsule da sbarco: invadono i pianeti nemici. |
+| **Mezzi corazzati da sbarco** | forze di terra | livello II + caserma I | 2 | 10 | 0 | 2 | 3 | 26 Crediti, 22 Metalli | forza d'invasione 7 · Carri armati calati dall'orbita: sfondano le guarnigioni. |
+| **Mech da battaglia** | forze di terra | livello II + «Robotica da combattimento» + caserma II | 3 | 14 | 2 | 3 | 3 | 40 Crediti, 36 Metalli, 4 Terre rare | forza d'invasione 9, supporto +2 · Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui. |
+| **Mech Titano** | forze di terra | livello III + «Robotica da combattimento» + caserma III | 4 | 24 | 4 | 4 | 2 | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia | forza d'invasione 16, supporto +3 · Colosso d'assalto: forza 16 e +3 a ogni altra truppa sbarcata. |
 
 Le capacità speciali:
 
@@ -582,9 +627,56 @@ Alcuni pianeti sono abitati da **nativi** ostili (difesa 2). Per colonizzare que
 | **Alveare Thorn** | 14 | Una mente collettiva che considera ogni atterraggio un'invasione. |
 | **Coscienza Lumen** | 8 | Esseri di luce: si possono pacificare con il contatto xenologico. |
 
-## 20. Conquista
+## 20. Conquista, assedio e invasione
 
 Una nave da guerra (o una squadra armata) che porta a zero l'integrità di una colonia nemica la **conquista** con tutti i suoi edifici. Torrette, scudi e il protocollo Cupola difensiva rendono le colonie molto più difficili da prendere. La Russia ha +50% di difesa delle colonie.
+
+### Difese planetarie
+
+![Cannone ionico](docs/screenshots/25-difese-planetarie.jpg)
+
+Le ricerche **Difesa planetaria**, **Balistica orbitale** e **Armi ioniche** sbloccano difese specializzate (valori completi nella tabella «Difesa» del capitolo 14):
+
+- **Batteria antinave:** difesa e soprattutto danni di contrattacco contro chi attacca la colonia.
+- **Bunker corazzato:** rinforza la guarnigione contro le invasioni e alza l'integrità massima.
+- **Caserma:** addestra le forze di terra e aggiunge guarnigione.
+- **Silo missilistico orbitale:** all'inizio di ogni tuo turno colpisce da solo fino a due navi nemiche entro 1 esagono.
+- **Cannone ionico:** molta difesa e contrattacco; la nave colpita dal contrattacco perde tutto il movimento.
+
+### Armi d'assedio
+
+- **Monitore d'assedio** (spazioporto III, «Balistica orbitale»): danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione che appoggia dall'orbita.
+- **Bombe orbitali:** +3 danni contro colonie, nidi e nativi.
+- **Missili penetranti:** la colonia attaccata non somma la sua difesa al tiro.
+- **Testate EMP:** la colonia colpita non risponde al fuoco.
+
+I tre potenziamenti si montano allo spazioporto (tabella del capitolo 16).
+
+### Forze di terra e mech
+
+| Truppa | Forza | Supporto | Turni | Requisiti | Costo |
+| --- | --- | --- | --- | --- | --- |
+| **Fanteria da sbarco** | 4 | — | 1 | spazioporto I, caserma I | 16 Crediti, 8 Metalli, 6 Cibo |
+| **Mezzi corazzati da sbarco** | 7 | — | 2 | spazioporto II, caserma I | 26 Crediti, 22 Metalli |
+| **Mech da battaglia** | 9 | +2 | 3 | spazioporto II, caserma II, «Robotica da combattimento» | 40 Crediti, 36 Metalli, 4 Terre rare |
+| **Mech Titano** | 16 | +3 | 4 | spazioporto III, caserma III, «Robotica da combattimento» | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia |
+
+![Invasione di terra](docs/screenshots/23-invasione-di-terra.jpg)
+
+Le truppe hanno attacco nullo o basso nello spazio: servono a **invadere**. Portale in orbita su una colonia nemica o su un pianeta con nativi, dopo aver eliminato le navi nemiche armate in quell'esagono, e premi **Sbarca** nel riquadro «Invasione di terra». Sbarcano insieme tutte le truppe pronte nell'esagono.
+
+- **Forza d'invasione** = somma delle forze + supporto dei mech (ogni mech dà il suo supporto per ogni altra truppa, fino a 3) + **appoggio dall'orbita** delle tue navi armate nell'esagono (un terzo del loro attacco più il bonus dei monitori, fino a +10) + un dado.
+- **Guarnigione** = 3 del modulo di comando + caserme e bunker + un quarto della difesa della colonia + la flotta nemica in orbita (fino a +6) + un dado. Una colonia danneggiata ha la guarnigione ridotta (fino a metà a integrità zero).
+- **Vittoria:** prendi la colonia con tutti i suoi edifici, senza doverla bombardare, e le truppe restano come presidio. Contro i nativi, il pianeta resta libero per una nave colonia.
+- **Sconfitta:** le truppe subiscono danni e possono essere distrutte.
+
+### Navi in orbita
+
+Le navi armate ferme sopra un pianeta aiutano **senza consumare azioni né passi**:
+
+- quando una tua nave o squadra attacca una colonia, le altre tue navi nello stesso esagono aggiungono il loro fuoco (un terzo del loro attacco, fino a +10) e alzano il contrattacco che la colonia deve sostenere;
+- durante un'invasione danno l'appoggio dall'orbita;
+- sopra una tua colonia la difendono (fino a +5 difesa e fino a +6 alla guarnigione) e ricevono la **Copertura planetaria** (fino a +4 difesa).
 
 ## 21. Punteggio e vittoria
 
@@ -596,7 +688,11 @@ Una nave da guerra (o una squadra armata) che porta a zero l'integrità di una c
 | Ogni nemico distrutto | 2 |
 | Ogni 10 scienza spesa | 1 |
 
-Chi raggiunge **180 punti** vince, ma il round si chiude sempre: tutti giocano lo stesso numero di turni. Se più giocatori superano la soglia vince il punteggio più alto. Se nessuno arriva a 180, al **turno 120** vince chi ha più punti. Un giocatore che resta senza colonie e senza navi colonia è eliminato.
+In modalità **Standard** chi raggiunge **180 punti** vince, ma il round si chiude sempre: tutti giocano lo stesso numero di turni. Se più giocatori superano la soglia vince il punteggio più alto. Se nessuno arriva a 180, al **turno 120** vince chi ha più punti.
+
+In modalità **Annientamento totale** i punti servono solo come spareggio: vince l'ultima fazione rimasta. Se dopo **220 turni** ci sono ancora più fazioni in gioco, vince chi ha più punti.
+
+Un giocatore che resta senza colonie e senza navi colonia è eliminato.
 
 ## 22. Audio
 
@@ -616,7 +712,7 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 | **N** | prossima nave o squadra che può muovere |
 | **Barra spaziatrice** | salta l'animazione del combattimento |
 | **Clic destro** su un esagono | invia lì la nave o la squadra selezionata |
-| **Rotellina** | zoom della mappa |
+| **Rotellina** | zoom della mappa, dell'albero delle ricerche e della superficie del pianeta |
 
 ## 24. Consigli strategici
 
@@ -627,3 +723,6 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 - **Scienza:** le ricerche sbloccano edifici e valgono punti. Le carte del mercato rafforzano il mazzo.
 - **Squadre:** due o tre incrociatori insieme abbattono nidi e colonie in un solo turno e incassano un solo contrattacco.
 - **Difendi le colonie di confine** con torrette e scudi: una colonia conquistata passa al nemico con tutti i suoi punti.
+- **Parcheggia la flotta:** le navi ferme sopra una tua colonia la difendono senza spendere azioni, e quelle sopra una colonia nemica rinforzano ogni attacco e ogni sbarco.
+- **Ordina in anticipo:** le navi grandi richiedono molti turni di varo, quindi metti in coda le corazzate prima di averne bisogno.
+- **Invasione invece di assedio:** un Titano con fanteria e mezzi corazzati prende una colonia intatta, con tutti i suoi edifici, senza doverla bombardare.

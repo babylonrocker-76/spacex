@@ -283,6 +283,41 @@
       ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(10, 11); ctx.moveTo(10, -12); ctx.lineTo(-10, 11); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.stroke();
       ctx.fillStyle = col; ctx.fillRect(-12, -14, 24, 2.5);
       ctx.fillStyle = alpha('#ffc23d', 0.6 + 0.4 * Math.sin(t / 90)); ctx.beginPath(); ctx.arc(6, -8, 1.4, 0, TAU); ctx.fill();
+    } else if (type === 'monitor') {
+      // monitore d'assedio: scafo tozzo con un grande cannone a prua
+      ctx.scale(1.2, 1.2);
+      fl(-5, 12, 2.4, 5); fl(5, 12, 2.4, 5);
+      P([[-9, -4], [-6, -9], [6, -9], [9, -4], [10, 10], [-10, 10]]);
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.rect(-2.2, -18, 4.4, 11); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-7, 2, 14, 2.5);
+      ctx.fillStyle = alpha('#ff6a3a', 0.5 + 0.4 * Math.sin(t / 70)); ctx.beginPath(); ctx.arc(0, -18, 2, 0, TAU); ctx.fill();
+    } else if (type === 'marines') {
+      // tre capsule da sbarco
+      for (const [ox, oy] of [[0, -6], [-8, 5], [8, 5]]) {
+        ctx.save(); ctx.translate(ox, oy);
+        fl(0, 6, 2, 4);
+        P([[0, -7], [4, -2], [4, 5], [-4, 5], [-4, -2]]);
+        ctx.fillStyle = col; ctx.fillRect(-3, 0, 6, 1.6);
+        ctx.restore();
+      }
+    } else if (type === 'tanks') {
+      // chiatta da sbarco con un carro armato sul ponte
+      fl(-5, 11, 2, 4); fl(5, 11, 2, 4);
+      P([[-12, -2], [-8, -10], [8, -10], [12, -2], [12, 10], [-12, 10]]);
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.rect(-6, -2, 12, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -2, 3.5, Math.PI, 0); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, -4); ctx.lineTo(9, -8); ctx.stroke();
+    } else if (type === 'mech' || type === 'titan') {
+      // robot da battaglia: busto, testa, braccia-cannone, gambe
+      if (type === 'titan') ctx.scale(1.35, 1.35);
+      P([[-4, 4], [-6, 13], [-2, 13], [0, 6], [2, 13], [6, 13], [4, 4]]);
+      P([[-7, -8], [7, -8], [6, 4], [-6, 4]]);
+      P([[-11, -7], [-7, -7], [-7, 4], [-11, 4]]);
+      P([[7, -7], [11, -7], [11, 4], [7, 4]]);
+      P([[-3, -13], [3, -13], [3, -8], [-3, -8]]);
+      ctx.fillStyle = alpha('#7ff0ff', 0.7 + 0.3 * Math.sin(t / 90)); ctx.fillRect(-2, -11.5, 4, 1.6);
+      ctx.fillStyle = col; ctx.fillRect(-5, -4, 10, 2.4);
+      if (type === 'titan') { ctx.fillStyle = dark; ctx.beginPath(); ctx.rect(-10, -13, 2, 6); ctx.rect(8, -13, 2, 6); ctx.fill(); ctx.stroke(); }
     }
   }
 
@@ -365,6 +400,11 @@
       case 'relay': ctx.strokeStyle = M; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(0, -18); ctx.lineTo(6, 12); ctx.stroke(); ctx.strokeStyle = 'rgba(127,240,255,.7)'; ctx.lineWidth = 1.2; for (let r = 5; r <= 13; r += 4) { ctx.beginPath(); ctx.arc(0, -18, r, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); } break;
       case 'turret': box(-10, 2, 20, 10, Md); dome(0, 2, 8, M); ctx.strokeStyle = M; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(2, -2); ctx.lineTo(14, -12); ctx.stroke(); break;
       case 'shield': ctx.fillStyle = 'rgba(127,200,255,.25)'; ctx.strokeStyle = '#7fc8ff'; ctx.beginPath(); ctx.arc(0, 12, 18, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); box(-4, 4, 8, 8, M); break;
+      case 'flak': box(-12, 4, 24, 8, Md); for (const a of [-0.6, 0, 0.6]) { ctx.save(); ctx.translate(0, 4); ctx.rotate(a); ctx.fillStyle = M; ctx.fillRect(-1.5, -16, 3, 14); ctx.restore(); } ctx.fillStyle = '#ffb04a'; ctx.beginPath(); ctx.arc(0, 4, 4, 0, TAU); ctx.fill(); break;
+      case 'bunker': ctx.fillStyle = '#5b6474'; ctx.beginPath(); ctx.moveTo(-16, 12); ctx.quadraticCurveTo(-14, -8, 0, -8); ctx.quadraticCurveTo(14, -8, 16, 12); ctx.closePath(); ctx.fill(); ctx.strokeStyle = Dk; ctx.stroke(); ctx.fillStyle = '#121a2d'; ctx.fillRect(-8, -1, 16, 3); ctx.fillStyle = col; ctx.fillRect(-16, 10, 32, 2); break;
+      case 'barracks': box(-15, 0, 18, 12, M); box(4, -4, 11, 16, Md); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(9, -4); ctx.lineTo(9, -18); ctx.stroke(); ctx.fillRect(9, -18, 7, 5); ctx.fillStyle = '#ffd86a'; for (let i = 0; i < 3; i++) ctx.fillRect(-12 + i * 5, 4, 2, 2); break;
+      case 'silo': ctx.fillStyle = '#3b4456'; ctx.beginPath(); ctx.ellipse(0, 9, 15, 5, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = Dk; ctx.stroke(); ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(4, -12); ctx.lineTo(4, 8); ctx.lineTo(-4, 8); ctx.lineTo(-4, -12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ff5f6d'; ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(4, -12); ctx.lineTo(-4, -12); ctx.closePath(); ctx.fill(); break;
+      case 'ion': box(-6, -2, 12, 14, M); ctx.strokeStyle = '#8ae9ff'; ctx.lineWidth = 2; ctx.shadowColor = '#8ae9ff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -20); ctx.stroke(); for (let r = 0; r < 3; r++) { ctx.beginPath(); ctx.ellipse(0, -8 - r * 5, 8 - r * 2, 2.2, 0, 0, TAU); ctx.stroke(); } ctx.shadowBlur = 0; break;
       default: box(-10, -4, 20, 16, M);
     }
     ctx.restore();

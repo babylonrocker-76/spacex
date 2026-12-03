@@ -10,7 +10,7 @@
   R.colonyStats = (p, fac, ext) => {
     const z = () => ({ cr: 0, met: 0, en: 0, food: 0, water: 0, rare: 0, sci: 0 });
     const prod = z(), use = z();
-    let slots = 1, up = 0, store = 0, def = 0, vis = 2, hand = 0, cp = 0, factories = 0, buildings = 0, levels = 0, port = 0, xeno = false;
+    let slots = 1, up = 0, store = 0, def = 0, ret = 0, gdef = 0, hpb = 0, silo = 0, ion = false, vis = 2, hand = 0, cp = 0, factories = 0, buildings = 0, levels = 0, port = 0, xeno = false;
     const blv = {};
     for (const t of p.tiles || []) {
       if (!t.b) continue;
@@ -25,6 +25,7 @@
         prod[k] += v;
       }
       for (const k in b.use || {}) use[k] += b.use[k];
+      ret += Math.round((b.ret || 0) * lm); gdef += Math.round((b.gdef || 0) * lm); hpb += Math.round((b.hpb || 0) * lm); silo += Math.round((b.silo || 0) * lm); if (b.ion) ion = true;
       up += Math.round((b.up || 0) * D.LV_UP[lv]); store += Math.round((b.store || 0) * lm); def += Math.round((b.def || 0) * lm); vis += Math.round((b.vis || 0) * (lv > 1 ? 1 + (lv - 1) / 3 : 1));
       hand += b.hand || 0; cp += b.cp || 0;
       if (t.b === 'factory') factories++;
@@ -49,7 +50,7 @@
     def = Math.round(def);
     const queue = (p.tiles || []).filter(t => t.c).length;
     const ys = (ext && ext.slots) || 0;
-    return { slots: Math.min(4 + ys, slots + ys), yardSlots: ys, queue, prod, use, up, net, store, def, maxhp: 15 + def, vis, hand, cp, factories, buildings, levels, port, blv, xeno };
+    return { slots: Math.min(4 + ys, slots + ys), yardSlots: ys, queue, prod, use, up, net, store, def, ret, gdef, silo, ion, hpb, maxhp: 15 + def + hpb, vis, hand, cp, factories, buildings, levels, port, blv, xeno };
   };
 
   R.buildCost = (bid, pl) => {

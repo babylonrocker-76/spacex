@@ -6,7 +6,11 @@
   D.key = (q, r) => q + ',' + r;
   D.dist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
   D.neighbors = (q, r) => D.HEX_DIRS.map(([dq, dr]) => [q + dq, r + dr]);
-  D.MAP_RADIUS = 9;
+  D.MAP_RADIUS = 13;
+  // grandezza della galassia e condizioni di vittoria scelte nella sala d'attesa
+  D.GALAXY = { s: { n: 'Piccola', rad: 10, d: 'Partite rapide, scontri presto.' }, m: { n: 'Media', rad: 13, d: 'Equilibrata: spazio per espandersi.' }, l: { n: 'Grande', rad: 16, d: 'Esplorazione lunga, imperi vasti.' } };
+  D.VICTORY = { std: { n: 'Standard', d: 'Vince chi arriva per primo a 180 punti dominio (o ha più punti al turno 120).' }, annihil: { n: 'Annientamento totale', d: 'Vince l\'ultima fazione rimasta: bisogna conquistare o distruggere tutte le colonie avversarie.' } };
+  D.ANNIHIL_MAX_TURNS = 220;
   D.WIN_SCORE = 180;
   D.MAX_TURNS = 120;
 
@@ -50,16 +54,16 @@
     {
       id: 'cnsa', name: 'Agenzia Spaziale Cinese', color: '#ffc23d',
       motto: 'Pianificazione di lungo periodo, costruzione in massa.',
-      pros: ['Edifici costano il 35% in meno', '+30% cibo', '+1 Punto Comando per turno'],
+      pros: ['Edifici costano il 35% in meno', '+30% cibo', '+1 Punto Comando per turno', 'Navi varate 1 turno prima (minimo 1)'],
       cons: ['Bottino dai relitti -25%', 'Esploratori -1 movimento'],
-      mods: { build: 0.65, food: 1.3, cp: 1, salvage: 0.75, scoutMove: -1 },
+      mods: { build: 0.65, food: 1.3, cp: 1, salvage: 0.75, scoutMove: -1, shipTime: -1 },
       cards: ['palace', 'silk'],
     },
   ];
   D.mod = (fac, k) => {
     const v = fac.mods[k];
     if (v !== undefined) return v;
-    return ['move', 'vision', 'hand', 'cp', 'scoutMove', 'shipDef'].includes(k) ? 0 : 1;
+    return ['move', 'vision', 'hand', 'cp', 'scoutMove', 'shipDef', 'shipTime'].includes(k) ? 0 : 1;
   };
 
   D.PTYPES = {
@@ -118,6 +122,11 @@
     turret: { n: 'Torretta difensiva', cat: 'Difesa', cost: { cr: 9, met: 20 }, def: 4, up: 1, fl: true, lv: 3, d: '+4 difesa: spara a chi attacca la colonia.' },
     qlab: { n: 'Centro di ricerca quantistica', cat: 'Ricerca', cost: { cr: 40, met: 50, rare: 12 }, prod: { sci: 5 }, up: 4, fl: true, lv: 3, d: 'Calcolo quantistico per la fisica avanzata. Serve alla costruzione del Distruttore Iperstellare.' },
     alab: { n: 'Centro di ricerca atomica', cat: 'Ricerca', cost: { cr: 40, met: 60, rare: 10 }, prod: { sci: 3, en: 6 }, up: 2, lv: 3, d: 'Reattori sperimentali e testate atomiche. Serve alla costruzione del Distruttore Iperstellare.' },
+    flak: { n: 'Batteria antinave', cat: 'Difesa', cost: { cr: 14, met: 24 }, def: 3, ret: 3, up: 1, fl: true, lv: 3, d: '+3 difesa e +3 danni di contrattacco contro le navi che attaccano la colonia.' },
+    bunker: { n: 'Bunker corazzato', cat: 'Difesa', cost: { cr: 16, met: 30 }, gdef: 4, hpb: 8, up: 1, lv: 3, d: '+4 alla guarnigione contro le invasioni di terra e +8 integrità massima.' },
+    barracks: { n: 'Caserma', cat: 'Difesa', cost: { cr: 14, met: 20, food: 4 }, gdef: 2, up: 1, lv: 3, d: 'Addestra le truppe da sbarco e i mech (con uno spazioporto). +2 alla guarnigione.' },
+    silo: { n: 'Silo missilistico orbitale', cat: 'Difesa', cost: { cr: 28, met: 36, rare: 4 }, def: 2, silo: 4, up: 2, lv: 3, d: 'A ogni tuo turno lancia missili: 4 danni a due navi nemiche entro 1 esagono dalla colonia.' },
+    ion: { n: 'Cannone ionico', cat: 'Difesa', cost: { cr: 30, met: 40, rare: 6 }, def: 6, ret: 4, ion: true, up: 3, fl: true, lv: 3, d: '+6 difesa, +4 contrattacco; la nave colpita dal contrattacco resta senza movimento.' },
     shield: { n: 'Scudo planetario', cat: 'Difesa', cost: { cr: 24, met: 39, rare: 5 }, def: 10, up: 4, fl: true, lv: 3, d: '+10 difesa.' },
   };
   D.BUILD_CATS = ['Energia', 'Estrazione', 'Cibo', 'Stoccaggio', 'Stabilimenti', 'Fabbriche', 'Ricerca', 'Riceventi', 'Difesa'];
@@ -136,6 +145,10 @@
     campi: { n: 'Campi di forza', cost: 60, req: ['raffinazione'], unlocks: ['shield'], d: 'Scudi planetari contro alieni e nemici.' },
     quantica: { n: 'Comunicazione quantica', cost: 70, req: ['comunicazioni', 'raffinazione'], unlocks: ['relay'], d: 'Ripetitori istantanei tra le colonie.' },
     fusione: { n: 'Fusione nucleare', cost: 80, req: ['geotermia', 'raffinazione'], unlocks: ['fusion'], d: 'Energia quasi illimitata.' },
+    difesaplan: { n: 'Difesa planetaria', cost: 30, req: ['industria'], unlocks: ['flak', 'bunker', 'barracks'], extra: ['Fanteria da sbarco e mezzi corazzati (con la caserma)'], d: 'Batterie, bunker e caserme: tieni il tuo pianeta.' },
+    balistica: { n: 'Balistica orbitale', cost: 50, req: ['difesaplan', 'raffinazione'], unlocks: ['silo'], d: 'Missili superficie-orbita e armi per colpire i pianeti.' },
+    robotica: { n: 'Robotica da combattimento', cost: 60, req: ['automazione', 'difesaplan'], unlocks: [], extra: ['Mech da battaglia', 'Mech Titano (spazioporto e caserma di livello III)'], d: 'Robot da battaglia a supporto delle truppe.' },
+    ionica: { n: 'Armi ioniche', cost: 75, req: ['campi', 'balistica'], unlocks: ['ion'], d: 'Cannoni che friggono i motori delle navi nemiche.' },
     megastrutture: { n: 'Ingegneria delle megastrutture', cost: 70, req: ['automazione'], unlocks: [], extra: ['Livello 3 degli edifici avanzati', 'Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere'], d: 'Strutture colossali: porta gli edifici avanzati al livello 3.' },
     fisicaq: { n: 'Fisica quantistica avanzata', cost: 80, req: ['quantica'], unlocks: ['qlab'], d: 'Entanglement su scala planetaria.' },
     fisicaa: { n: 'Fisica atomica', cost: 80, req: ['fusione'], unlocks: ['alab'], d: 'Testate e reattori di nuova generazione.' },
@@ -169,30 +182,38 @@
   };
 
   D.SHIPS = {
-    scout: { n: 'Esploratore', hp: 4, atk: 1, def: 1, mp: 4, vis: 3, cost: { cr: 20, met: 12 }, d: 'Veloce, vede lontano. Recupera relitti.' },
-    colony: { n: 'Nave colonia', hp: 6, atk: 0, def: 0, mp: 2, vis: 2, cost: { cr: 55, met: 40, food: 20, water: 10 }, d: 'Fonda una colonia su un pianeta o satellite libero.' },
-    cruiser: { n: 'Incrociatore', hp: 12, atk: 4, def: 2, mp: 3, vis: 2, cost: { cr: 35, met: 35, en: 10 }, d: 'Nave da guerra: attacca alieni, nativi e nemici.' },
-    miner: { n: 'Cargo minerario', hp: 6, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 25, met: 20 }, mine: 1, d: 'In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara.' },
+    scout: { bt: 1, n: 'Esploratore', hp: 4, atk: 1, def: 1, mp: 4, vis: 3, cost: { cr: 20, met: 12 }, d: 'Veloce, vede lontano. Recupera relitti.' },
+    colony: { bt: 2, n: 'Nave colonia', hp: 6, atk: 0, def: 0, mp: 2, vis: 2, cost: { cr: 55, met: 40, food: 20, water: 10 }, d: 'Fonda una colonia su un pianeta o satellite libero.' },
+    cruiser: { bt: 2, n: 'Incrociatore', hp: 12, atk: 4, def: 2, mp: 3, vis: 2, cost: { cr: 35, met: 35, en: 10 }, d: 'Nave da guerra: attacca alieni, nativi e nemici.' },
+    miner: { bt: 1, n: 'Cargo minerario', hp: 6, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 25, met: 20 }, mine: 1, d: 'In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara.' },
     // spazioporto di livello 2
-    fighter: { n: 'Stormo di caccia', hp: 6, atk: 3, def: 1, mp: 5, vis: 2, cost: { cr: 22, met: 14 }, port: 2, conquer: true, d: 'Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare.' },
-    frigate: { n: 'Fregata', hp: 11, atk: 4, def: 2, mp: 4, vis: 2, cost: { cr: 32, met: 26, en: 6 }, port: 2, conquer: true, d: 'Scorta versatile, più rapida di un incrociatore.' },
-    bomber: { n: 'Bombardiere', hp: 9, atk: 5, def: 1, mp: 3, vis: 2, cost: { cr: 36, met: 28, rare: 2 }, port: 2, siege: 2, conquer: true, d: 'Danni doppi contro colonie, nidi e nativi. Fragile contro le navi.' },
-    liner: { n: 'Nave di linea', hp: 8, atk: 0, def: 1, mp: 4, vis: 2, cost: { cr: 28, met: 18 }, port: 2, trade: 4, d: 'Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno.' },
-    hospital: { n: 'Nave ospedale', hp: 10, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 24, food: 6 }, port: 2, heal: 3, d: 'Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini.' },
-    hauler: { n: 'Rimorchiatore minerario', hp: 10, atk: 0, def: 2, mp: 3, vis: 2, cost: { cr: 34, met: 26 }, port: 2, mine: 2, d: 'Estrae il doppio di un cargo minerario dai campi di asteroidi.' },
-    collector: { n: 'Collettore di nebulosa', hp: 8, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 22 }, port: 2, nebula: true, d: 'Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla.' },
+    fighter: { bt: 1, n: 'Stormo di caccia', hp: 6, atk: 3, def: 1, mp: 5, vis: 2, cost: { cr: 22, met: 14 }, port: 2, conquer: true, d: 'Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare.' },
+    frigate: { bt: 2, n: 'Fregata', hp: 11, atk: 4, def: 2, mp: 4, vis: 2, cost: { cr: 32, met: 26, en: 6 }, port: 2, conquer: true, d: 'Scorta versatile, più rapida di un incrociatore.' },
+    bomber: { bt: 2, n: 'Bombardiere', hp: 9, atk: 5, def: 1, mp: 3, vis: 2, cost: { cr: 36, met: 28, rare: 2 }, port: 2, siege: 2, conquer: true, d: 'Danni doppi contro colonie, nidi e nativi. Fragile contro le navi.' },
+    liner: { bt: 1, n: 'Nave di linea', hp: 8, atk: 0, def: 1, mp: 4, vis: 2, cost: { cr: 28, met: 18 }, port: 2, trade: 4, d: 'Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno.' },
+    hospital: { bt: 2, n: 'Nave ospedale', hp: 10, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 24, food: 6 }, port: 2, heal: 3, d: 'Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini.' },
+    hauler: { bt: 2, n: 'Rimorchiatore minerario', hp: 10, atk: 0, def: 2, mp: 3, vis: 2, cost: { cr: 34, met: 26 }, port: 2, mine: 2, d: 'Estrae il doppio di un cargo minerario dai campi di asteroidi.' },
+    collector: { bt: 2, n: 'Collettore di nebulosa', hp: 8, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 22 }, port: 2, nebula: true, d: 'Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla.' },
     // spazioporto di livello 3
-    destroyer: { n: 'Cacciatorpediniere', hp: 16, atk: 6, def: 3, mp: 4, vis: 3, cost: { cr: 48, met: 44, rare: 4 }, port: 3, conquer: true, d: 'Nave da caccia pesante: veloce e ben armata.' },
-    battleship: { n: 'Corazzata', hp: 26, atk: 8, def: 5, mp: 2, vis: 2, cost: { cr: 80, met: 80, rare: 10, en: 20 }, port: 3, conquer: true, d: 'Il pilastro della flotta: lenta, ma quasi inaffondabile.' },
-    sphere: { n: 'Sfera Nera', hp: 45, atk: 11, def: 6, mp: 1, vis: 3, cost: { cr: 200, met: 220, rare: 40, en: 60 }, port: 3, tech: 'megastrutture', unique: true, siege: 2, conquer: true, d: 'Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi.' },
-    ark: { n: 'Arca coloniale', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 60, met: 50, food: 25, water: 15 }, port: 3, colonizer: true, ark: true, d: 'Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate.' },
-    yard: { n: 'Nave cantiere', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 50, met: 50 }, port: 3, yard: 1, d: 'Ferma su una tua colonia le dà un cantiere in più (fino a 5).' },
+    destroyer: { bt: 3, n: 'Cacciatorpediniere', hp: 16, atk: 6, def: 3, mp: 4, vis: 3, cost: { cr: 48, met: 44, rare: 4 }, port: 3, conquer: true, d: 'Nave da caccia pesante: veloce e ben armata.' },
+    battleship: { bt: 4, n: 'Corazzata', hp: 26, atk: 8, def: 5, mp: 2, vis: 2, cost: { cr: 80, met: 80, rare: 10, en: 20 }, port: 3, conquer: true, d: 'Il pilastro della flotta: lenta, ma quasi inaffondabile.' },
+    sphere: { bt: 6, n: 'Sfera Nera', hp: 45, atk: 11, def: 6, mp: 1, vis: 3, cost: { cr: 200, met: 220, rare: 40, en: 60 }, port: 3, tech: 'megastrutture', unique: true, siege: 2, conquer: true, d: 'Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi.' },
+    ark: { bt: 3, n: 'Arca coloniale', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 60, met: 50, food: 25, water: 15 }, port: 3, colonizer: true, ark: true, d: 'Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate.' },
+    yard: { bt: 3, n: 'Nave cantiere', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 50, met: 50 }, port: 3, yard: 1, d: 'Ferma su una tua colonia le dà un cantiere in più (fino a 5).' },
     // super nave unica
-    star: { n: 'Distruttore Iperstellare', hp: 60, atk: 12, def: 6, mp: 3, vis: 4, cost: { cr: 300, met: 300, rare: 60, en: 120, sci: 80 }, port: 3, tech: 'iperspazio', unique: true, siege: 2, conquer: true, super: true, req: { lab: 3, port: 3, qlab: 1, alab: 1 }, abil: ['annihilate', 'nuke', 'hyper'], d: 'La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale.' },
+    star: { bt: 8, n: 'Distruttore Iperstellare', hp: 60, atk: 12, def: 6, mp: 3, vis: 4, cost: { cr: 300, met: 300, rare: 60, en: 120, sci: 80 }, port: 3, tech: 'iperspazio', unique: true, siege: 2, conquer: true, super: true, req: { lab: 3, port: 3, qlab: 1, alab: 1 }, abil: ['annihilate', 'nuke', 'hyper'], d: 'La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale.' },
   };
   // classi delle navi per lo spazioporto
-  D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', super: 'Super nave' };
-  D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super ? 'super' : s.mine || s.nebula || s.yard ? 'ind' : s.atk > 0 ? 'war' : 'civ'; };
+  // forze di terra: gatk = forza d'invasione, sup = supporto alle altre truppe sbarcate
+  Object.assign(D.SHIPS, {
+    monitor: { bt: 4, n: 'Monitore d\'assedio', hp: 18, atk: 6, def: 3, mp: 2, vis: 2, cost: { cr: 60, met: 56, rare: 6 }, port: 3, tech: 'balistica', siege: 3, orbit: 3, conquer: true, d: 'Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione appoggiata dall\'orbita.' },
+    marines: { bt: 1, n: 'Fanteria da sbarco', hp: 6, atk: 0, def: 1, mp: 3, vis: 1, cost: { cr: 16, met: 8, food: 6 }, port: 1, req: { barracks: 1 }, gatk: 4, d: 'Truppe d\'assalto in capsule da sbarco: invadono i pianeti nemici.' },
+    tanks: { bt: 2, n: 'Mezzi corazzati da sbarco', hp: 10, atk: 0, def: 2, mp: 3, vis: 1, cost: { cr: 26, met: 22 }, port: 2, req: { barracks: 1 }, gatk: 7, d: 'Carri armati calati dall\'orbita: sfondano le guarnigioni.' },
+    mech: { bt: 3, n: 'Mech da battaglia', hp: 14, atk: 2, def: 3, mp: 3, vis: 2, cost: { cr: 40, met: 36, rare: 4 }, port: 2, tech: 'robotica', req: { barracks: 2 }, gatk: 9, sup: 2, d: 'Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui.' },
+    titan: { bt: 4, n: 'Mech Titano', hp: 24, atk: 4, def: 4, mp: 2, vis: 2, cost: { cr: 80, met: 70, rare: 12, en: 20 }, port: 3, tech: 'robotica', req: { barracks: 3 }, gatk: 16, sup: 3, d: 'Colosso d\'assalto: forza 16 e +3 a ogni altra truppa sbarcata.' },
+  });
+  D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', ground: 'Forze di terra e mech', super: 'Super nave' };
+  D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super ? 'super' : s.gatk ? 'ground' : s.mine || s.nebula || s.yard ? 'ind' : s.conquer ? 'war' : 'civ'; };
   D.SHIPS.colony.colonizer = true;
   D.SHIPS.cruiser.conquer = true;
   D.ABIL = {
@@ -293,6 +314,9 @@
     engines: { n: 'Propulsori ionici', tech: 'automazione', cost: { cr: 20, met: 15, en: 10 }, fx: { move: 1 }, d: '+1 movimento.' },
     shield: { n: 'Scudi deflettori', tech: 'campi', cost: { cr: 25, met: 20, rare: 5 }, fx: { def: 2 }, d: '+2 difesa.' },
     fusion: { n: 'Testate a fusione', tech: 'fusione', cost: { cr: 30, met: 25, rare: 6 }, fx: { atk: 2 }, armed: true, d: '+2 attacco.' },
+    pbombs: { n: 'Bombe orbitali', tech: 'balistica', cost: { cr: 18, met: 16 }, fx: { siegeDmg: 3 }, armed: true, d: '+3 danni contro colonie, nidi e nativi.' },
+    pierce: { n: 'Missili penetranti', tech: 'balistica', cost: { cr: 22, met: 18, rare: 3 }, fx: { pierce: 1 }, armed: true, d: 'Ignorano le difese della colonia nel tiro di difesa.' },
+    emp: { n: 'Testate EMP', tech: 'ionica', cost: { cr: 24, met: 20, rare: 4 }, fx: { emp: 1 }, armed: true, d: 'La colonia colpita non risponde al fuoco.' },
   };
   D.repairCost = (u) => { const miss = Math.max(0, u.max - u.hp); return { cr: miss, met: miss }; };
   D.SQUAD_BONUS = 2;
@@ -305,6 +329,13 @@
   };
   D.SLOT_NAME = { ship: 'Modulo nave', colony: 'Protocollo coloniale', doctrine: 'Dottrina' };
   D.NEBULA_YIELD = { en: 5, sci: 2 };
+  // cantiere navale: turni di costruzione per nave, scali in parallelo per livello dello spazioporto
+  D.shipTime = (sid, fac) => Math.max(1, ((D.SHIPS[sid] && D.SHIPS[sid].bt) || 1) + (fac ? D.mod(fac, 'shipTime') : 0));
+  D.DOCKS = [0, 2, 3, 4];
+  D.SHIP_QUEUE = 4;
+  // invasioni di terra
+  D.GARRISON_BASE = 3;
+  D.ORBIT_SUP_CAP = 10;
   D.shipSlots = type => (type === 'star' || type === 'sphere' ? 3 : ['cruiser', 'destroyer', 'battleship'].includes(type) ? 2 : 1);
   D.COLONY_SLOTS = 1;
   D.DOCTRINE_SLOTS = 2;
