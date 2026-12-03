@@ -197,8 +197,93 @@
       ctx.beginPath(); ctx.rect(-7, -6, 14, 15); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-5, -6); ctx.lineTo(-7, -13); ctx.moveTo(5, -6); ctx.lineTo(7, -13); ctx.stroke();
       ctx.fillStyle = col; ctx.fillRect(-4, -2, 8, 3);
-    }
+    } else drawShip2(ctx, u.type, col, t, flame);
     ctx.restore();
+  }
+  // navi della versione 2.6
+  function drawShip2(ctx, type, col, t, flame) {
+    const P = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+    const glow = (x, y, r, c) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+    const fl = (x, y, w, l) => { ctx.fillStyle = alpha('#ffb04a', 0.6 + Math.sin(t / 80 + x) * 0.3); ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x, y + l + Math.sin(t / 60 + x) * 1.5); ctx.lineTo(x + w, y); ctx.fill(); ctx.fillStyle = '#0c1220'; };
+    const dark = '#0c1220';
+    if (type === 'fighter') {
+      for (const [ox, oy] of [[0, -5], [-8, 5], [8, 5]]) {
+        ctx.save(); ctx.translate(ox, oy); ctx.scale(0.55, 0.55);
+        fl(0, 9, 2.5, 5); P([[0, -13], [9, 8], [2, 5], [0, 9], [-2, 5], [-9, 8]]);
+        ctx.restore();
+      }
+    } else if (type === 'frigate') {
+      fl(0, 12, 2.5, 5);
+      P([[0, -15], [3, -6], [3, 12], [-3, 12], [-3, -6]]);
+      ctx.beginPath(); ctx.rect(-9, -2, 4, 10); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.rect(5, -2, 4, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-1, -10, 2, 6);
+    } else if (type === 'bomber') {
+      fl(-5, 7, 2, 5); fl(5, 7, 2, 5);
+      P([[0, -10], [15, 5], [9, 8], [0, 4], [-9, 8], [-15, 5]]);
+      ctx.fillStyle = col; for (const x of [-6, -2, 2, 6]) { ctx.beginPath(); ctx.arc(x, 3, 1.1, 0, TAU); ctx.fill(); }
+    } else if (type === 'destroyer') {
+      ctx.scale(1.15, 1.15);
+      fl(-3, 12, 2, 5); fl(3, 12, 2, 5);
+      P([[0, -16], [5, -4], [7, 10], [2, 12], [-2, 12], [-7, 10], [-5, -4]]);
+      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 9); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-4, 2, 2, 5); ctx.fillRect(2, 2, 2, 5);
+    } else if (type === 'battleship') {
+      ctx.scale(1.3, 1.3);
+      fl(-4, 13, 2.2, 5); fl(4, 13, 2.2, 5);
+      P([[-3, -16], [3, -16], [8, -8], [8, 13], [-8, 13], [-8, -8]]);
+      ctx.fillStyle = dark;
+      for (const y of [-8, -1, 6]) { ctx.beginPath(); ctx.arc(0, y, 2.6, 0, TAU); ctx.fill(); ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(0, y - 5); ctx.stroke(); }
+      ctx.fillStyle = col; ctx.fillRect(-7, 10, 14, 1.5);
+    } else if (type === 'sphere') {
+      ctx.scale(1.5, 1.5);
+      glow(0, 0, 18, alpha(col, 0.18));
+      ctx.fillStyle = '#141b29'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-12, 1); ctx.lineTo(12, 1); ctx.stroke();
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(-4.5, -5, 4, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = alpha(col, 0.7 + 0.3 * Math.sin(t / 200)); ctx.beginPath(); ctx.arc(-4.5, -5, 1.4, 0, TAU); ctx.fill();
+      ctx.strokeStyle = alpha(col, 0.35); for (const y of [-7, 5, 8]) { ctx.beginPath(); ctx.moveTo(-Math.sqrt(144 - y * y), y); ctx.lineTo(Math.sqrt(144 - y * y), y); ctx.stroke(); }
+    } else if (type === 'star') {
+      ctx.scale(1.6, 1.6);
+      glow(0, 0, 20, alpha(col, 0.22 + 0.08 * Math.sin(t / 250)));
+      fl(-4, 13, 2, 5); fl(0, 13, 2.4, 6); fl(4, 13, 2, 5);
+      P([[0, -17], [11, 12], [-11, 12]]);
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, 11); ctx.moveTo(-6, 4); ctx.lineTo(6, 4); ctx.stroke();
+      ctx.fillStyle = '#141b29'; ctx.beginPath(); ctx.rect(-3.5, 4, 7, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-5, 3, 10, 1.2);
+      ctx.fillStyle = alpha('#9be7ff', 0.6 + 0.4 * Math.sin(t / 120)); ctx.beginPath(); ctx.arc(0, -10, 1.3, 0, TAU); ctx.fill();
+    } else if (type === 'liner') {
+      fl(0, 12, 3, 5);
+      ctx.beginPath(); ctx.roundRect(-5, -14, 10, 26, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = alpha('#ffe9a8', 0.85); for (let y = -9; y <= 7; y += 4) { ctx.fillRect(-3, y, 2, 1.6); ctx.fillRect(1, y, 2, 1.6); }
+    } else if (type === 'hospital') {
+      fl(0, 10, 2.5, 5);
+      ctx.beginPath(); ctx.roundRect(-8, -11, 16, 21, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff6b7a'; ctx.fillRect(-1.6, -6, 3.2, 11); ctx.fillRect(-5.5, -2.1, 11, 3.2);
+    } else if (type === 'ark') {
+      ctx.scale(1.25, 1.25);
+      fl(0, 11, 3, 5);
+      ctx.beginPath(); ctx.ellipse(0, 0, 13, 5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1a3a24'; ctx.beginPath(); ctx.arc(0, -2, 7, Math.PI, TAU); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6fbf5a'; for (const x of [-4, 0, 4]) { ctx.beginPath(); ctx.arc(x, -3 - (x === 0 ? 2 : 0), 1.8, 0, TAU); ctx.fill(); }
+    } else if (type === 'hauler') {
+      fl(-4, 11, 2, 4); fl(4, 11, 2, 4);
+      ctx.beginPath(); ctx.rect(-9, -5, 18, 16); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-7, -5); ctx.lineTo(-10, -14); ctx.lineTo(-5, -12); ctx.moveTo(7, -5); ctx.lineTo(10, -14); ctx.lineTo(5, -12); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-6, 0, 12, 2); ctx.fillRect(-6, 5, 12, 2);
+    } else if (type === 'collector') {
+      fl(0, 11, 2.5, 5);
+      P([[-11, -13], [11, -13], [4, -2], [4, 10], [-4, 10], [-4, -2]]);
+      ctx.fillStyle = alpha('#b25cff', 0.5 + 0.3 * Math.sin(t / 150)); ctx.beginPath(); ctx.ellipse(0, -12, 9, 2, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = col; ctx.fillRect(-1.5, 2, 3, 5);
+    } else if (type === 'yard') {
+      ctx.scale(1.2, 1.2);
+      fl(0, 12, 2.5, 4);
+      ctx.fillStyle = 'rgba(0,0,0,0)';
+      ctx.beginPath(); ctx.rect(-10, -12, 20, 23); ctx.stroke();
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(10, 11); ctx.moveTo(10, -12); ctx.lineTo(-10, 11); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-12, -14, 24, 2.5);
+      ctx.fillStyle = alpha('#ffc23d', 0.6 + 0.4 * Math.sin(t / 90)); ctx.beginPath(); ctx.arc(6, -8, 1.4, 0, TAU); ctx.fill();
+    }
   }
 
   // ---------- terreni ----------
@@ -272,6 +357,8 @@
       case 'factory': box(-14, -2, 28, 14, Md); ctx.fillStyle = Md; ctx.beginPath(); ctx.moveTo(-14, -2); ctx.lineTo(-7, -8); ctx.lineTo(-7, -2); ctx.lineTo(0, -8); ctx.lineTo(0, -2); ctx.closePath(); ctx.fill(); box(6, -16, 4, 14, M); ctx.fillStyle = 'rgba(200,200,200,.5)'; ctx.beginPath(); ctx.arc(9, -20, 4, 0, TAU); ctx.fill(); break;
       case 'assembly': box(-16, 0, 32, 12, Md); ctx.strokeStyle = '#ffc23d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-10, -16); ctx.lineTo(12, -16); ctx.moveTo(8, -16); ctx.lineTo(8, -8); ctx.stroke(); break;
       case 'port': ctx.fillStyle = '#3b4456'; ctx.beginPath(); ctx.ellipse(0, 6, 16, 7, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = col; ctx.stroke(); ctx.fillStyle = M; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(4, -6); ctx.lineTo(4, 6); ctx.lineTo(-4, 6); ctx.lineTo(-4, -6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = Dk; ctx.stroke(); break;
+      case 'qlab': box(-13, 0, 26, 12, M); dome(0, 0, 11, '#b8a4ff'); ctx.strokeStyle = '#c98bff'; ctx.lineWidth = 1.2; for (const a of [0, 1.05, 2.1]) { ctx.beginPath(); ctx.ellipse(0, -5, 13, 4, a, 0, TAU); ctx.stroke(); } ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -5, 2, 0, TAU); ctx.fill(); break;
+      case 'alab': box(-14, 2, 28, 10, Md); ctx.fillStyle = M; ctx.beginPath(); ctx.moveTo(-9, 2); ctx.quadraticCurveTo(-5, -10, -8, -16); ctx.lineTo(2, -16); ctx.quadraticCurveTo(-1, -10, 3, 2); ctx.closePath(); ctx.fill(); ctx.strokeStyle = Dk; ctx.stroke(); ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.arc(9, -3, 5, 0, TAU); ctx.fill(); ctx.fillStyle = Dk; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(9, -3); ctx.arc(9, -3, 4.2, i * 2.09 - 0.5, i * 2.09 + 0.5); ctx.closePath(); ctx.fill(); } break;
       case 'lab': box(-12, 2, 24, 10, M); dome(0, 2, 10, '#ffd0ee'); ctx.strokeStyle = '#ff9ad5'; ctx.beginPath(); ctx.ellipse(0, -3, 14, 4, -0.3, 0, TAU); ctx.stroke(); break;
       case 'xeno': ctx.fillStyle = '#2e3a33'; ctx.beginPath(); ctx.moveTo(-14, 12); ctx.lineTo(0, -14); ctx.lineTo(14, 12); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#b3ff8a'; ctx.stroke(); ctx.fillStyle = '#b3ff8a'; ctx.shadowColor = '#b3ff8a'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; break;
       case 'antenna': ctx.strokeStyle = M; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -2); ctx.stroke(); ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.ellipse(0, -6, 13, 6, -0.5, 0, Math.PI); ctx.fill(); ctx.strokeStyle = Dk; ctx.lineWidth = 1.2; ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(6, -16); ctx.stroke(); break;
@@ -358,6 +445,10 @@
     hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
     research: '<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7.5 15h9"/>',
     next: '<path d="M5 5l7 7-7 7M13 5l7 7-7 7"/>',
+    up: '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/><path d="M5 21h14"/>',
+    nuke: '<circle cx="12" cy="12" r="2.2"/><path d="M12 9.8L8.5 3.8a9 9 0 0 1 7 0zM10 13.2l-3.5 6a9 9 0 0 1-3.5-6zM14 13.2l3.5 6a9 9 0 0 0 3.5-6z"/>',
+    moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    warp: '<circle cx="12" cy="12" r="3"/><path d="M12 2a10 10 0 0 1 10 10M12 22A10 10 0 0 1 2 12M5 5a10 10 0 0 1 7-3M19 19a10 10 0 0 1-7 3"/>',
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.info}</svg>`;
   const shipCache = new Map();

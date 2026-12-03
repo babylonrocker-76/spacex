@@ -17,14 +17,14 @@
 <section id="home" class="screen">
   <div class="home-hero">
     <div class="hero-left">
-      <p class="kicker">Gioco di strategia spaziale a turni · versione 2.5</p>
+      <p class="kicker">Gioco di strategia spaziale a turni · versione 2.6</p>
       <h1 class="title"><span>Dominio</span><span>Profondo</span></h1>
       <p class="tagline">Quattro agenzie spaziali si contendono una galassia sconosciuta. Esplora, colonizza, costruisci, gioca le tue carte e respingi gli alieni.</p>
       <div class="hero-facs" id="heroFacs"></div>
       <ul class="hero-feats">
         <li><b>4</b><span>giocatori, ognuno dal suo browser</span></li>
         <li><b>IA</b><span>per i posti liberi</span></li>
-        <li><b>56</b><span>carte, 25 edifici, 11 ricerche</span></li>
+        <li><b>56</b><span>carte, 27 edifici, 15 ricerche, 17 navi</span></li>
         <li><b>d6</b><span>scontri con dadi e bottini</span></li>
       </ul>
     </div>
@@ -145,14 +145,18 @@
 
 <!-- Ricerca -->
 <section id="research" class="overlay hidden">
-  <div class="modal wide">
-    <header class="modal-head">
-      <h2>Albero delle ricerche</h2>
-      <button data-close="research">Chiudi</button>
+  <div class="modal tt-modal">
+    <header class="tt-head">
+      <div><h2>Albero tecnologico</h2><p class="sub">Spendi scienza per sbloccare edifici, livelli e la super nave. Ogni ricerca richiede quelle collegate alla sua sinistra.</p></div>
+      <div class="tt-hr"><span class="tt-sci" id="ttSci"></span><span class="tt-legend"><i class="d"></i>Completata <i class="a"></i>Disponibile <i class="w"></i>Serve scienza <i class="l"></i>Bloccata</span><button data-close="research">Chiudi</button></div>
     </header>
-    <p class="sub">All'inizio puoi costruire solo gli edifici di base. Spendi scienza per sbloccare quelli più avanzati: ogni livello richiede le ricerche del livello prima. La scienza arriva dai laboratori, dai relitti e da alcune carte.</p>
-    <p class="base" id="baseList"></p>
-    <div id="techTree" class="tree"></div>
+    <div class="tt-body">
+      <div id="ttView" class="ttv"><div id="ttWorld" class="ttw"></div>
+        <div class="ttzoom"><button id="ttIn" title="Ingrandisci">+</button><button id="ttOut" title="Riduci">−</button><button id="ttFit" title="Adatta alla finestra">Adatta</button></div>
+        <div class="tthelp">Rotellina per lo zoom · trascina per spostarti · clicca una ricerca per i dettagli</div>
+      </div>
+      <aside id="ttSide" class="tts"></aside>
+    </div>
   </div>
 </section>
 
@@ -192,12 +196,15 @@
       <p><b>Edifici.</b> Energia, estrazione, cibo, stoccaggio, stabilimenti, fabbriche, ricerca, riceventi e difesa. Ogni pianeta ha terreni diversi: le montagne raddoppiano le miniere, i ghiacciai l'acqua, il terreno fertile il cibo, i cristalli le terre rare, le sorgenti termiche le centrali geotermiche e le rovine aliene i laboratori. Oceani e colate laviche accettano solo edifici speciali (dissalazione e geotermia), i vortici di tempesta nulla. Sui giganti gassosi si costruiscono solo strutture fluttuanti. La resa di miniere, estrattori, serre e raffinerie dipende anche dalla ricchezza del sottosuolo del pianeta (da ×0,5 a ×2).</p>
       <p><b>Audio.</b> Il pulsante «Audio» in alto apre i comandi di musica ed effetti sonori, ognuno con il suo volume e il suo interruttore. La musica ambient lascia il posto a un tema di battaglia durante ogni scontro. Gli effetti accompagnano dadi, colpi, critici, schivate, esplosioni, vittorie e sconfitte, il bottino (monete per le risorse, un fruscio per le carte, un arpeggio per le carte speciali) e l'inizio del tuo turno. Tutti i suoni sono generati dal browser: nessun file da scaricare.</p>
       <p><b>Schermata della superficie.</b> In alto trovi integrità, difesa, cantieri e ordini rimasti, spedizione e stoccaggio, più la produzione netta della colonia per ogni risorsa (produzione, consumi e scorte). Cliccando una zona, il pannello a destra mostra il terreno con i suoi bonus e, per ogni edificio possibile, la scheda completa: cosa produrrebbe proprio lì (con il perché dei numeri: terreno, sottosuolo, fazione), cosa consuma, gli effetti speciali, il costo confrontato con le tue risorse, il tempo di costruzione, la ricerca richiesta e il motivo per cui il pulsante è bloccato. Gli edifici ideali per quella zona compaiono per primi.</p>
-      <p><b>Ricerca.</b> All'inizio puoi costruire solo gli edifici di base (campo solare, miniera, estrattore di ghiaccio, serra, magazzino, abitazioni, laboratorio, torretta). Gli altri si sbloccano con la scienza dal pulsante «Ricerca», livello dopo livello, fino a scudi planetari e fusione nucleare.</p>
+      <p><b>Ricerca.</b> All'inizio puoi costruire solo gli edifici di base (campo solare, miniera, estrattore di ghiaccio, serra, magazzino, abitazioni, laboratorio, torretta). Gli altri si sbloccano con la scienza dal pulsante «Ricerca», che apre l'<b>albero tecnologico</b>: le ricerche sono collegate da sinistra a destra in cinque livelli, dalle fondamenta fino al Motore iperspaziale. Usa la rotellina del mouse per lo zoom, trascina per spostarti e clicca una ricerca per vederne costo, requisiti e cosa sblocca.</p>
+      <p><b>Livelli degli edifici.</b> Gli edifici avanzati (energia, estrazione pesante, biodomi, borsa, fabbriche, spazioporto, laboratori, antenne, ripetitori e difese) si possono <b>potenziare fino al livello III</b> dalla superficie, cliccando l'edificio. Il livello II rende 1,6 volte il livello I e il livello III 2,25 volte (produzione, stoccaggio, difesa), con un mantenimento più alto. Il potenziamento occupa un cantiere ma l'edificio continua a lavorare. Il livello III richiede la ricerca «Ingegneria delle megastrutture». Ogni livello vale 1 punto dominio.</p>
+      <p><b>Nuove navi.</b> Il livello dello spazioporto decide cosa puoi varare. Livello I: esploratore, nave colonia, incrociatore, cargo minerario. Livello II: stormo di caccia, fregata, bombardiere (danni doppi contro colonie, nidi e nativi), nave di linea (+4 crediti a turno ferma su una tua colonia), nave ospedale (ripara di 3 le navi vicine), rimorchiatore minerario (estrae il doppio) e collettore di nebulosa (5 energia e 2 scienza a turno fermo in una nebulosa). Livello III: cacciatorpediniere, corazzata, Sfera Nera (una per giocatore), Arca coloniale (fonda una colonia con campo solare e serra già pronti) e Nave cantiere (+1 cantiere alla colonia dove si ferma).</p>
+      <p><b>Distruttore Iperstellare.</b> La super nave, unica per giocatore. Si vara su un pianeta che ha laboratorio di ricerca e spazioporto di livello III, Centro di ricerca quantistica e Centro di ricerca atomica, dopo la ricerca «Motore iperspaziale». Ha tre capacità con ricarica: il <b>Disintegratore lunare</b> riduce in polvere una luna entro 2 esagoni (diventa un campo di asteroidi ricchissimo, le capitali resistono), il <b>Bombardamento atomico planetario</b> rade al suolo tutte le strutture di una colonia nemica entro 2 esagoni (resta il modulo di comando), annienta i nativi o vaporizza un nido, e il <b>Salto iperspaziale</b> la teletrasporta in qualsiasi settore esplorato.</p>
       <p><b>Risorse.</b> Crediti e scienza non hanno limite; metalli, energia, cibo, acqua e terre rare sono limitati dallo stoccaggio. Se l'energia va sotto zero c'è un blackout e la produzione si dimezza.</p>
       <p><b>Carte.</b> Ogni fazione parte con un mazzo base e due carte esclusive. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocare la carta. Con la scienza puoi anche comprare nuove carte dal pulsante «Carte».</p>
       <p><b>Carte speciali.</b> Oltre al mazzo ci sono 26 carte speciali (comuni, rare e leggendarie) che si equipaggiano dal pulsante «Speciali»: moduli per le navi, protocolli per le colonie e dottrine per tutto l'impero. Si ottengono dai relitti, dalle rovine aliene, distruggendo i nidi o dal laboratorio prototipi (8 terre rare e 15 scienza).</p>
       <p><b>Alieni.</b> Sciami Xilid, Colossi Vorr e Predoni Umbrali escono dai nidi e attaccano navi e colonie. Distruggere un nido dà scienza e punti.</p>
-      <p><b>Conquista.</b> Un incrociatore che porta a zero l'integrità di una colonia nemica la conquista con tutti i suoi edifici.</p>
+      <p><b>Conquista.</b> Una nave da guerra che porta a zero l'integrità di una colonia nemica la conquista con tutti i suoi edifici.</p>
     </div>
   </div>
 </section>

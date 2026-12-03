@@ -94,29 +94,31 @@
   D.BUILD = {
     hq: { n: 'Modulo di comando', cat: 'Comando', prod: { cr: 7, en: 4, food: 2, met: 2, water: 1, sci: 2 }, store: 80, def: 3, nobuild: true, fl: true, d: 'Il cuore della colonia. Viene posato all\'atterraggio.' },
     solar: { n: 'Campo solare', cat: 'Energia', cost: { cr: 6, met: 10 }, prod: { en: 4 }, d: 'Energia pulita, funziona ovunque ci sia suolo.' },
-    geo: { n: 'Centrale geotermica', cat: 'Energia', cost: { cr: 12, met: 20 }, prod: { en: 6 }, on: ['termico', 'lava'], bonus: 'termico', d: 'Solo su sorgenti termiche o colate laviche. Doppia resa sulle sorgenti termiche.' },
-    fusion: { n: 'Reattore a fusione', cat: 'Energia', cost: { cr: 30, met: 52, rare: 10 }, prod: { en: 16 }, fl: true, d: 'Tanta energia, costa terre rare.' },
-    gascol: { n: 'Collettore di gas', cat: 'Energia', cost: { cr: 18, met: 26 }, prod: { en: 9, rare: 1 }, gasOnly: true, d: 'Solo sui giganti gassosi.' },
+    geo: { n: 'Centrale geotermica', cat: 'Energia', cost: { cr: 12, met: 20 }, prod: { en: 6 }, on: ['termico', 'lava'], bonus: 'termico', lv: 3, d: 'Solo su sorgenti termiche o colate laviche. Doppia resa sulle sorgenti termiche.' },
+    fusion: { n: 'Reattore a fusione', cat: 'Energia', cost: { cr: 30, met: 52, rare: 10 }, prod: { en: 16 }, fl: true, lv: 3, d: 'Tanta energia, costa terre rare.' },
+    gascol: { n: 'Collettore di gas', cat: 'Energia', cost: { cr: 18, met: 26 }, prod: { en: 9, rare: 1 }, gasOnly: true, lv: 3, d: 'Solo sui giganti gassosi.' },
     mine: { n: 'Miniera', cat: 'Estrazione', cost: { cr: 7, met: 6 }, prod: { met: 3 }, up: 1, bonus: 'montagna', r: 'met', d: 'Doppia resa sulle montagne.' },
-    drill: { n: 'Trivella profonda', cat: 'Estrazione', cost: { cr: 21, met: 32 }, prod: { met: 6, rare: 1 }, up: 3, r: 'met', d: 'Estrazione pesante dal sottosuolo.' },
+    drill: { n: 'Trivella profonda', cat: 'Estrazione', cost: { cr: 21, met: 32 }, prod: { met: 6, rare: 1 }, up: 3, r: 'met', lv: 3, d: 'Estrazione pesante dal sottosuolo.' },
     icex: { n: 'Estrattore di ghiaccio', cat: 'Estrazione', cost: { cr: 7, met: 10 }, prod: { water: 3 }, up: 1, bonus: 'ghiaccio', r: 'water', d: 'Doppia resa sui ghiacciai.' },
     desal: { n: 'Piattaforma di dissalazione', cat: 'Estrazione', cost: { cr: 12, met: 16 }, prod: { water: 6 }, up: 2, on: ['acqua'], r: 'water', d: 'Solo sugli oceani.' },
-    refin: { n: 'Raffineria di terre rare', cat: 'Estrazione', cost: { cr: 18, met: 26 }, prod: { rare: 2 }, up: 3, bonus: 'cristalli', r: 'rare', d: 'Doppia resa sui giacimenti di cristalli.' },
+    refin: { n: 'Raffineria di terre rare', cat: 'Estrazione', cost: { cr: 18, met: 26 }, prod: { rare: 2 }, up: 3, bonus: 'cristalli', r: 'rare', lv: 3, d: 'Doppia resa sui giacimenti di cristalli.' },
     hydro: { n: 'Serra idroponica', cat: 'Cibo', cost: { cr: 7, met: 10 }, prod: { food: 3 }, use: { water: 1 }, up: 1, fl: true, r: 'food', d: 'Coltiva ovunque, consuma acqua.' },
-    farm: { n: 'Biodomo agricolo', cat: 'Cibo', cost: { cr: 11, met: 13 }, prod: { food: 4 }, use: { water: 1 }, up: 1, bonus: 'fertile', r: 'food', d: 'Doppia resa su terreno fertile.' },
+    farm: { n: 'Biodomo agricolo', cat: 'Cibo', cost: { cr: 11, met: 13 }, prod: { food: 4 }, use: { water: 1 }, up: 1, bonus: 'fertile', r: 'food', lv: 3, d: 'Doppia resa su terreno fertile.' },
     store: { n: 'Magazzino', cat: 'Stoccaggio', cost: { cr: 6, met: 13 }, store: 100, fl: true, d: '+100 capacità per ogni risorsa.' },
     cryo: { n: 'Silo criogenico', cat: 'Stoccaggio', cost: { cr: 11, met: 18 }, store: 70, prod: { food: 1 }, up: 1, fl: true, d: '+70 capacità e conserva il cibo.' },
     hab: { n: 'Stabilimento abitativo', cat: 'Stabilimenti', cost: { cr: 12, met: 20 }, prod: { cr: 5 }, use: { food: 2 }, up: 1, fl: true, d: 'Coloni che pagano tasse, ma mangiano.' },
-    market: { n: 'Borsa commerciale', cat: 'Stabilimenti', cost: { cr: 18, met: 13 }, prod: { cr: 7 }, up: 1, fl: true, d: 'Commercio interplanetario.' },
-    factory: { n: 'Fabbrica', cat: 'Fabbriche', cost: { cr: 15, met: 26 }, prod: { met: 2, cr: 2 }, up: 2, d: 'Produzione industriale. Ogni fabbrica riduce del 10% il costo delle navi (max 30%).' },
-    assembly: { n: 'Linea di assemblaggio', cat: 'Fabbriche', cost: { cr: 24, met: 39 }, prod: { cr: 3 }, up: 3, cp: 1, d: '+1 Punto Comando per turno.' },
-    port: { n: 'Spazioporto', cat: 'Fabbriche', cost: { cr: 24, met: 39 }, up: 2, fl: true, d: 'Permette di costruire navi in questa colonia.' },
-    lab: { n: 'Laboratorio di ricerca', cat: 'Ricerca', cost: { cr: 12, met: 20 }, prod: { sci: 3 }, up: 2, fl: true, bonus: 'rovine', d: 'Scienza per ricerche e carte. Doppia resa sulle rovine aliene.' },
-    xeno: { n: 'Centro xenologico', cat: 'Ricerca', cost: { cr: 15, met: 13, rare: 3 }, prod: { sci: 2 }, up: 1, fl: true, d: 'Gli alieni fanno metà danni a questa colonia.' },
-    antenna: { n: 'Antenna ricevente', cat: 'Riceventi', cost: { cr: 9, met: 13 }, prod: { sci: 1 }, up: 1, vis: 3, hand: 1, d: '+3 raggio visivo, +1 carta in mano (max +2 in totale).' },
-    relay: { n: 'Ripetitore quantico', cat: 'Riceventi', cost: { cr: 21, met: 26, rare: 6 }, prod: { sci: 2 }, up: 2, vis: 2, cp: 1, fl: true, d: '+2 raggio visivo, +1 Punto Comando.' },
-    turret: { n: 'Torretta difensiva', cat: 'Difesa', cost: { cr: 9, met: 20 }, def: 4, up: 1, fl: true, d: '+4 difesa: spara a chi attacca la colonia.' },
-    shield: { n: 'Scudo planetario', cat: 'Difesa', cost: { cr: 24, met: 39, rare: 5 }, def: 10, up: 4, fl: true, d: '+10 difesa.' },
+    market: { n: 'Borsa commerciale', cat: 'Stabilimenti', cost: { cr: 18, met: 13 }, prod: { cr: 7 }, up: 1, fl: true, lv: 3, d: 'Commercio interplanetario.' },
+    factory: { n: 'Fabbrica', cat: 'Fabbriche', cost: { cr: 15, met: 26 }, prod: { met: 2, cr: 2 }, up: 2, lv: 3, d: 'Produzione industriale. Ogni fabbrica riduce del 10% il costo delle navi (max 30%).' },
+    assembly: { n: 'Linea di assemblaggio', cat: 'Fabbriche', cost: { cr: 24, met: 39 }, prod: { cr: 3 }, up: 3, cp: 1, lv: 3, d: '+1 Punto Comando per turno.' },
+    port: { n: 'Spazioporto', cat: 'Fabbriche', cost: { cr: 24, met: 39 }, up: 2, fl: true, lv: 3, d: 'Permette di costruire navi in questa colonia.' },
+    lab: { n: 'Laboratorio di ricerca', cat: 'Ricerca', cost: { cr: 12, met: 20 }, prod: { sci: 3 }, up: 2, fl: true, bonus: 'rovine', lv: 3, d: 'Scienza per ricerche e carte. Doppia resa sulle rovine aliene.' },
+    xeno: { n: 'Centro xenologico', cat: 'Ricerca', cost: { cr: 15, met: 13, rare: 3 }, prod: { sci: 2 }, up: 1, fl: true, lv: 3, d: 'Gli alieni fanno metà danni a questa colonia.' },
+    antenna: { n: 'Antenna ricevente', cat: 'Riceventi', cost: { cr: 9, met: 13 }, prod: { sci: 1 }, up: 1, vis: 3, hand: 1, lv: 3, d: '+3 raggio visivo, +1 carta in mano (max +2 in totale).' },
+    relay: { n: 'Ripetitore quantico', cat: 'Riceventi', cost: { cr: 21, met: 26, rare: 6 }, prod: { sci: 2 }, up: 2, vis: 2, cp: 1, fl: true, lv: 3, d: '+2 raggio visivo, +1 Punto Comando.' },
+    turret: { n: 'Torretta difensiva', cat: 'Difesa', cost: { cr: 9, met: 20 }, def: 4, up: 1, fl: true, lv: 3, d: '+4 difesa: spara a chi attacca la colonia.' },
+    qlab: { n: 'Centro di ricerca quantistica', cat: 'Ricerca', cost: { cr: 40, met: 50, rare: 12 }, prod: { sci: 5 }, up: 4, fl: true, lv: 3, d: 'Calcolo quantistico per la fisica avanzata. Serve alla costruzione del Distruttore Iperstellare.' },
+    alab: { n: 'Centro di ricerca atomica', cat: 'Ricerca', cost: { cr: 40, met: 60, rare: 10 }, prod: { sci: 3, en: 6 }, up: 2, lv: 3, d: 'Reattori sperimentali e testate atomiche. Serve alla costruzione del Distruttore Iperstellare.' },
+    shield: { n: 'Scudo planetario', cat: 'Difesa', cost: { cr: 24, met: 39, rare: 5 }, def: 10, up: 4, fl: true, lv: 3, d: '+10 difesa.' },
   };
   D.BUILD_CATS = ['Energia', 'Estrazione', 'Cibo', 'Stoccaggio', 'Stabilimenti', 'Fabbriche', 'Ricerca', 'Riceventi', 'Difesa'];
 
@@ -134,7 +136,19 @@
     campi: { n: 'Campi di forza', cost: 60, req: ['raffinazione'], unlocks: ['shield'], d: 'Scudi planetari contro alieni e nemici.' },
     quantica: { n: 'Comunicazione quantica', cost: 70, req: ['comunicazioni', 'raffinazione'], unlocks: ['relay'], d: 'Ripetitori istantanei tra le colonie.' },
     fusione: { n: 'Fusione nucleare', cost: 80, req: ['geotermia', 'raffinazione'], unlocks: ['fusion'], d: 'Energia quasi illimitata.' },
+    megastrutture: { n: 'Ingegneria delle megastrutture', cost: 70, req: ['automazione'], unlocks: [], extra: ['Livello 3 degli edifici avanzati', 'Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere'], d: 'Strutture colossali: porta gli edifici avanzati al livello 3.' },
+    fisicaq: { n: 'Fisica quantistica avanzata', cost: 80, req: ['quantica'], unlocks: ['qlab'], d: 'Entanglement su scala planetaria.' },
+    fisicaa: { n: 'Fisica atomica', cost: 80, req: ['fusione'], unlocks: ['alab'], d: 'Testate e reattori di nuova generazione.' },
+    iperspazio: { n: 'Motore iperspaziale', cost: 110, req: ['fisicaq', 'fisicaa', 'megastrutture'], unlocks: [], extra: ['Distruttore Iperstellare (nave unica)'], d: 'Piegare lo spazio: il segreto della super nave.' },
   };
+  // livelli degli edifici avanzati: produzione, stoccaggio, difesa e vista crescono, il mantenimento pure
+  D.MAX_LV = 3;
+  D.LV_MULT = [0, 1, 1.6, 2.25];
+  D.LV_UP = [0, 1, 1.5, 2];
+  D.LV_COST = [0, 1, 1.2, 2];
+  D.LV3_TECH = 'megastrutture';
+  D.canLevel = (bid, lv, techs) => !!D.BUILD[bid] && (D.BUILD[bid].lv || 1) >= lv && (lv < 3 || (techs || []).includes(D.LV3_TECH));
+  D.upgradeTime = (bid, lv) => D.buildTime(bid) + lv - 1;
   D.techLevel = id => 1 + Math.max(0, ...D.TECHS[id].req.map(D.techLevel));
   D.techFor = bid => Object.keys(D.TECHS).find(t => D.TECHS[t].unlocks.includes(bid));
   D.isUnlocked = (bid, techs) => bid === 'hq' || D.BASE_BUILDINGS.includes(bid) || (techs || []).includes(D.techFor(bid));
@@ -158,7 +172,33 @@
     scout: { n: 'Esploratore', hp: 4, atk: 1, def: 1, mp: 4, vis: 3, cost: { cr: 20, met: 12 }, d: 'Veloce, vede lontano. Recupera relitti.' },
     colony: { n: 'Nave colonia', hp: 6, atk: 0, def: 0, mp: 2, vis: 2, cost: { cr: 55, met: 40, food: 20, water: 10 }, d: 'Fonda una colonia su un pianeta o satellite libero.' },
     cruiser: { n: 'Incrociatore', hp: 12, atk: 4, def: 2, mp: 3, vis: 2, cost: { cr: 35, met: 35, en: 10 }, d: 'Nave da guerra: attacca alieni, nativi e nemici.' },
-    miner: { n: 'Cargo minerario', hp: 6, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 25, met: 20 }, d: 'In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara.' },
+    miner: { n: 'Cargo minerario', hp: 6, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 25, met: 20 }, mine: 1, d: 'In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara.' },
+    // spazioporto di livello 2
+    fighter: { n: 'Stormo di caccia', hp: 6, atk: 3, def: 1, mp: 5, vis: 2, cost: { cr: 22, met: 14 }, port: 2, conquer: true, d: 'Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare.' },
+    frigate: { n: 'Fregata', hp: 11, atk: 4, def: 2, mp: 4, vis: 2, cost: { cr: 32, met: 26, en: 6 }, port: 2, conquer: true, d: 'Scorta versatile, più rapida di un incrociatore.' },
+    bomber: { n: 'Bombardiere', hp: 9, atk: 5, def: 1, mp: 3, vis: 2, cost: { cr: 36, met: 28, rare: 2 }, port: 2, siege: 2, conquer: true, d: 'Danni doppi contro colonie, nidi e nativi. Fragile contro le navi.' },
+    liner: { n: 'Nave di linea', hp: 8, atk: 0, def: 1, mp: 4, vis: 2, cost: { cr: 28, met: 18 }, port: 2, trade: 4, d: 'Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno.' },
+    hospital: { n: 'Nave ospedale', hp: 10, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 24, food: 6 }, port: 2, heal: 3, d: 'Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini.' },
+    hauler: { n: 'Rimorchiatore minerario', hp: 10, atk: 0, def: 2, mp: 3, vis: 2, cost: { cr: 34, met: 26 }, port: 2, mine: 2, d: 'Estrae il doppio di un cargo minerario dai campi di asteroidi.' },
+    collector: { n: 'Collettore di nebulosa', hp: 8, atk: 0, def: 1, mp: 3, vis: 2, cost: { cr: 30, met: 22 }, port: 2, nebula: true, d: 'Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla.' },
+    // spazioporto di livello 3
+    destroyer: { n: 'Cacciatorpediniere', hp: 16, atk: 6, def: 3, mp: 4, vis: 3, cost: { cr: 48, met: 44, rare: 4 }, port: 3, conquer: true, d: 'Nave da caccia pesante: veloce e ben armata.' },
+    battleship: { n: 'Corazzata', hp: 26, atk: 8, def: 5, mp: 2, vis: 2, cost: { cr: 80, met: 80, rare: 10, en: 20 }, port: 3, conquer: true, d: 'Il pilastro della flotta: lenta, ma quasi inaffondabile.' },
+    sphere: { n: 'Sfera Nera', hp: 45, atk: 11, def: 6, mp: 1, vis: 3, cost: { cr: 200, met: 220, rare: 40, en: 60 }, port: 3, tech: 'megastrutture', unique: true, siege: 2, conquer: true, d: 'Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi.' },
+    ark: { n: 'Arca coloniale', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 60, met: 50, food: 25, water: 15 }, port: 3, colonizer: true, ark: true, d: 'Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate.' },
+    yard: { n: 'Nave cantiere', hp: 14, atk: 0, def: 2, mp: 2, vis: 2, cost: { cr: 50, met: 50 }, port: 3, yard: 1, d: 'Ferma su una tua colonia le dà un cantiere in più (fino a 5).' },
+    // super nave unica
+    star: { n: 'Distruttore Iperstellare', hp: 60, atk: 12, def: 6, mp: 3, vis: 4, cost: { cr: 300, met: 300, rare: 60, en: 120, sci: 80 }, port: 3, tech: 'iperspazio', unique: true, siege: 2, conquer: true, super: true, req: { lab: 3, port: 3, qlab: 1, alab: 1 }, abil: ['annihilate', 'nuke', 'hyper'], d: 'La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale.' },
+  };
+  // classi delle navi per lo spazioporto
+  D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', super: 'Super nave' };
+  D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super ? 'super' : s.mine || s.nebula || s.yard ? 'ind' : s.atk > 0 ? 'war' : 'civ'; };
+  D.SHIPS.colony.colonizer = true;
+  D.SHIPS.cruiser.conquer = true;
+  D.ABIL = {
+    annihilate: { n: 'Disintegratore lunare', cd: 4, range: 2, d: 'Polverizza una luna entro 2 esagoni: diventa un campo di asteroidi ricchissimo. Se era una colonia nemica, la colonia è perduta.' },
+    nuke: { n: 'Bombardamento atomico planetario', cd: 3, range: 2, d: 'Rade al suolo tutte le strutture di un pianeta entro 2 esagoni (resta solo il modulo di comando), annienta i nativi o distrugge un nido.' },
+    hyper: { n: 'Salto iperspaziale', cd: 2, range: 99, d: 'Teletrasporto in qualsiasi settore esplorato della galassia.' },
   };
 
   D.ALIENS = {
@@ -259,12 +299,13 @@
   // estrazione mineraria: riserve dei campi e resa per turno
   D.fieldInit = o => { if (!o.res) { o.res = { met: 40 * o.dens, rare: 4 * o.dens }; o.resMax = { met: o.res.met, rare: o.res.rare }; } return o.res; };
   D.mineYield = (u, o) => {
-    const miner = u.type === 'miner', m = (u.mods || []).includes('sonic') ? 2 : 1;
+    const mm = (D.SHIPS[u.type] && D.SHIPS[u.type].mine) || 0, m = (u.mods || []).includes('sonic') ? 2 : 1;
     D.fieldInit(o);
-    return { met: Math.min(o.res.met, (miner ? 4 + 2 * o.dens : 2 + o.dens) * m), rare: Math.min(o.res.rare, (miner ? 1 : 0) * m) };
+    return { met: Math.min(o.res.met, (mm ? (4 + 2 * o.dens) * mm : 2 + o.dens) * m), rare: Math.min(o.res.rare, mm * m) };
   };
   D.SLOT_NAME = { ship: 'Modulo nave', colony: 'Protocollo coloniale', doctrine: 'Dottrina' };
-  D.shipSlots = type => (type === 'cruiser' ? 2 : 1);
+  D.NEBULA_YIELD = { en: 5, sci: 2 };
+  D.shipSlots = type => (type === 'star' || type === 'sphere' ? 3 : ['cruiser', 'destroyer', 'battleship'].includes(type) ? 2 : 1);
   D.COLONY_SLOTS = 1;
   D.DOCTRINE_SLOTS = 2;
   D.PROTO_COST = { rare: 8, sci: 15 };

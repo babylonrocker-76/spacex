@@ -2,7 +2,7 @@
 
 Gioco multigiocatore (fino a 4 giocatori, ognuno nel proprio browser) di esplorazione e conquista dello spazio profondo, basato su carte. Quattro fazioni: SpaceX, NASA, Agenzia Spaziale Russa, Agenzia Spaziale Cinese.
 
-Versione 2.5. Tra le funzioni: mappa a esagoni generata a ogni partita, colonie con superficie esplorabile e schede dettagliate degli edifici, albero delle ricerche, mazzo di carte e carte speciali, combattimenti con dadi e pannello animato, squadre di navi che si muovono e attaccano insieme, estrazione mineraria, spazioporti con riparazioni e potenziamenti, alieni e nativi, intelligenza artificiale per i posti liberi, musica ed effetti sonori generati nel browser.
+Versione 2.6. Tra le funzioni: mappa a esagoni generata a ogni partita, colonie con superficie esplorabile e schede dettagliate degli edifici, albero tecnologico con zoom e trascinamento, edifici potenziabili fino al livello III, 17 navi tra guerra, civili e industriali sbloccate dal livello dello spazioporto, la super nave Distruttore Iperstellare (disintegratore lunare, bombardamento atomico, salto iperspaziale), mazzo di carte e carte speciali, combattimenti con dadi e pannello animato, squadre di navi che si muovono e attaccano insieme, estrazione mineraria, spazioporti con riparazioni e potenziamenti, alieni e nativi, intelligenza artificiale per i posti liberi, musica ed effetti sonori generati nel browser.
 
 ## Schermate
 
@@ -13,10 +13,13 @@ Versione 2.5. Tra le funzioni: mappa a esagoni generata a ogni partita, colonie 
 | <img src="docs/screenshots/01-schermata-iniziale.jpg" alt="Schermata iniziale" width="440"><br>**Schermata iniziale**<br>crea una partita o unisciti con il codice | <img src="docs/screenshots/02-sala-attesa.jpg" alt="Sala d'attesa" width="440"><br>**Sala d'attesa**<br>posti al tavolo, giocatori IA e scelta della fazione |
 | <img src="docs/screenshots/03-rapporto-inizio-turno.jpg" alt="Rapporto di inizio turno" width="440"><br>**Rapporto di inizio turno**<br>cosa è successo dall'ultimo turno | <img src="docs/screenshots/04-mappa-e-colonia.jpg" alt="Mappa e colonia" width="440"><br>**Mappa e colonia**<br>risorse, mano di carte, «Cosa puoi ancora fare» e pannello del pianeta |
 | <img src="docs/screenshots/05-superficie-pianeta.jpg" alt="Superficie del pianeta" width="440"><br>**Superficie del pianeta**<br>zone, terreni e schede degli edifici | <img src="docs/screenshots/06-squadra-di-navi.jpg" alt="Squadra di navi" width="440"><br>**Squadra di navi**<br>un unico segnalino che si muove e attacca insieme |
-| <img src="docs/screenshots/07-combattimento.jpg" alt="Combattimento di squadra" width="440"><br>**Combattimento di squadra**<br>un tiro di dado per ogni nave, poi il contrattacco | <img src="docs/screenshots/08-ricerca.jpg" alt="Albero delle ricerche" width="440"><br>**Albero delle ricerche** |
+| <img src="docs/screenshots/07-combattimento.jpg" alt="Combattimento di squadra" width="440"><br>**Combattimento di squadra**<br>un tiro di dado per ogni nave, poi il contrattacco | <img src="docs/screenshots/08-ricerca.jpg" alt="Albero delle ricerche" width="440"><br>**Albero tecnologico**<br>zoom con la rotellina e trascinamento |
 | <img src="docs/screenshots/09-mercato-carte.jpg" alt="Mercato delle carte" width="440"><br>**Mercato delle carte** | <img src="docs/screenshots/10-carte-speciali.jpg" alt="Carte speciali" width="440"><br>**Carte speciali**<br>moduli, protocolli, dottrine e laboratorio prototipi |
 | <img src="docs/screenshots/11-audio.jpg" alt="Comandi audio" width="440"><br>**Comandi audio**<br>musica ed effetti sonori | <img src="docs/screenshots/12-rapporti.jpg" alt="Rapporti" width="440"><br>**Rapporti**<br>gli ultimi eventi da rivedere |
 | <img src="docs/screenshots/13-regole.jpg" alt="Regole nel gioco" width="440"><br>**Regole nel gioco** | |
+| <img src="docs/screenshots/15-albero-zoom.jpg" alt="Albero tecnologico ingrandito" width="440"><br>**Albero tecnologico ingrandito**<br>dettagli e requisiti di ogni ricerca | <img src="docs/screenshots/16-potenziamento-edificio.jpg" alt="Potenziamento di un edificio" width="440"><br>**Potenziamento di un edificio**<br>livelli I, II e III |
+| <img src="docs/screenshots/17-spazioporto.jpg" alt="Spazioporto" width="440"><br>**Spazioporto**<br>navi da guerra, civili, industriali e super nave | <img src="docs/screenshots/18-super-nave.jpg" alt="Distruttore Iperstellare" width="440"><br>**Distruttore Iperstellare**<br>disintegratore lunare, bombardamento atomico, salto iperspaziale |
+| <img src="docs/screenshots/19-bombardamento-atomico.jpg" alt="Bombardamento atomico" width="440"><br>**Bombardamento atomico planetario** | |
 
 ## Avvio con Docker
 

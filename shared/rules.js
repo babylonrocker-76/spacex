@@ -7,26 +7,29 @@
 
   R.faction = pl => D.FACTIONS[pl.fid];
 
-  R.colonyStats = (p, fac) => {
+  R.colonyStats = (p, fac, ext) => {
     const z = () => ({ cr: 0, met: 0, en: 0, food: 0, water: 0, rare: 0, sci: 0 });
     const prod = z(), use = z();
-    let slots = 1, up = 0, store = 0, def = 0, vis = 2, hand = 0, cp = 0, factories = 0, buildings = 0, port = false, xeno = false;
+    let slots = 1, up = 0, store = 0, def = 0, vis = 2, hand = 0, cp = 0, factories = 0, buildings = 0, levels = 0, port = 0, xeno = false;
+    const blv = {};
     for (const t of p.tiles || []) {
       if (!t.b) continue;
       const b = D.BUILD[t.b];
-      buildings++;
+      const lv = t.lv || 1, lm = D.LV_MULT[lv];
+      buildings++; levels += lv;
+      blv[t.b] = Math.max(blv[t.b] || 0, lv);
       for (const k in b.prod || {}) {
-        let v = b.prod[k];
+        let v = b.prod[k] * lm;
         if (b.bonus && b.bonus === t.t) v *= 2;
         if (b.r && k === b.r) v *= R.richMult(p.rich[b.r]);
         prod[k] += v;
       }
       for (const k in b.use || {}) use[k] += b.use[k];
-      up += b.up || 0; store += b.store || 0; def += b.def || 0; vis += b.vis || 0;
+      up += Math.round((b.up || 0) * D.LV_UP[lv]); store += Math.round((b.store || 0) * lm); def += Math.round((b.def || 0) * lm); vis += Math.round((b.vis || 0) * (lv > 1 ? 1 + (lv - 1) / 3 : 1));
       hand += b.hand || 0; cp += b.cp || 0;
       if (t.b === 'factory') factories++;
       if (t.b === 'factory' || t.b === 'assembly') slots++;
-      if (t.b === 'port') port = true;
+      if (t.b === 'port') port = Math.max(port, lv);
       if (t.b === 'xeno') xeno = true;
     }
     for (const id of (p.col && p.col.mods) || []) {
@@ -45,7 +48,8 @@
     for (const k in prod) prod[k] = Math.round(prod[k]);
     def = Math.round(def);
     const queue = (p.tiles || []).filter(t => t.c).length;
-    return { slots: Math.min(4, slots), queue, prod, use, up, net, store, def, maxhp: 15 + def, vis, hand, cp, factories, buildings, port, xeno };
+    const ys = (ext && ext.slots) || 0;
+    return { slots: Math.min(4 + ys, slots + ys), yardSlots: ys, queue, prod, use, up, net, store, def, maxhp: 15 + def, vis, hand, cp, factories, buildings, levels, port, blv, xeno };
   };
 
   R.buildCost = (bid, pl) => {
@@ -59,6 +63,26 @@
     return c;
   };
 
+  // costo del potenziamento di un edificio al livello lv
+  R.upgradeCost = (bid, lv, pl) => {
+    const fac = R.faction(pl);
+    const b = D.BUILD[bid];
+    let m = D.mod(fac, 'build') * D.LV_COST[lv];
+    if (pl.halfBuild) m *= 0.5;
+    const c = {};
+    for (const k in b.cost) c[k] = Math.ceil(b.cost[k] * m);
+    return c;
+  };
+  // requisiti per varare una nave in una colonia: restituisce l'elenco dei requisiti con lo stato
+  R.shipReqs = (sid, st, pl, hasUnique) => {
+    const sd = D.SHIPS[sid], out = [];
+    const need = sd.port || 1;
+    out.push({ ok: st.port >= need, t: `Spazioporto di livello ${need}` + (st.port ? ` (qui: ${st.port})` : '') });
+    if (sd.tech) out.push({ ok: (pl.techs || []).includes(sd.tech), t: `Ricerca «${D.TECHS[sd.tech].n}»` });
+    for (const b in sd.req || {}) if (b !== 'port') out.push({ ok: (st.blv[b] || 0) >= sd.req[b], t: `${D.BUILD[b].n}${sd.req[b] > 1 ? ' di livello ' + sd.req[b] : ''} su questo pianeta` });
+    if (sd.unique) out.push({ ok: !hasUnique, t: 'Una sola per giocatore' });
+    return out;
+  };
   R.shipCost = (sid, pl, factories) => {
     const fac = R.faction(pl);
     const m = D.mod(fac, 'ship') * (1 - Math.min(0.3, 0.1 * (factories || 0)));

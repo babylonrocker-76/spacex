@@ -148,13 +148,19 @@ function addAlien(g, race, q, r) {
   return u;
 }
 
-function colonize(g, s, h, viaCard) {
+function colonize(g, s, h, viaCard, ark) {
   const p = h.obj;
   p.owner = s;
   const center = p.tiles.find(t => t.q === 0 && t.r === 0);
   if (!D.TERR[center.t].build) center.t = D.PTYPES[p.ptype].gas ? 'nube' : 'piana';
   center.b = 'hq';
-  for (const t of p.tiles) if (dist(t, center) <= 1) t.rev = true;
+  for (const t of p.tiles) if (dist(t, center) <= (ark ? 2 : 1)) t.rev = true;
+  if (ark) {
+    for (const bid of ['solar', 'hydro']) {
+      const t = p.tiles.find(t => t.rev && !t.b && D.canBuildOn(bid, t.t, p.ptype));
+      if (t) { t.b = bid; t.lv = 1; }
+    }
+  }
   const st = R.colonyStats(p, R.faction(g.players[s]));
   p.col = { hp: st.maxhp, founded: g.turn };
   g.players[s].colonies = (g.players[s].colonies || 0) + 1;
@@ -249,6 +255,11 @@ function playerTotals(g, s) {
     if (u.s === s && u.mining) {
       const h = g.hexes[key(u.q, u.r)];
       if (h.obj && h.obj.kind === 'asteroids') { const y = D.mineYield(u, h.obj); tot.net.met += y.met; tot.net.rare += y.rare; }
+      else if (h.neb && D.SHIPS[u.type].nebula) for (const k in D.NEBULA_YIELD) tot.net[k] += D.NEBULA_YIELD[k];
+    }
+    if (u.s === s && D.SHIPS[u.type] && D.SHIPS[u.type].trade) {
+      const h = g.hexes[key(u.q, u.r)];
+      if (h.obj && h.obj.owner === s && h.obj.col) { tot.net.cr += D.SHIPS[u.type].trade; tot.trade = (tot.trade || 0) + D.SHIPS[u.type].trade; }
     }
   }
   const dfx = D.doctrineFx(pl);
@@ -302,19 +313,35 @@ function startBuild(g, s, p, t, bid) {
   t.c = { b: bid, left: time, tot: time, o: g.nextId++, paid: cost };
 }
 function finishBuild(g, s, p, t) {
-  const bid = t.c.b;
-  t.b = bid; delete t.c;
+  const bid = t.c.b, lv = t.c.lv;
+  const before = R.colonyStats(p, R.faction(g.players[s])).def;
+  if (lv) { t.lv = lv; delete t.c; } else { t.b = bid; t.lv = 1; delete t.c; }
   const st = R.colonyStats(p, R.faction(g.players[s]));
-  if (D.BUILD[bid].def) p.col.hp += D.BUILD[bid].def;
+  if (st.def > before) p.col.hp += st.def - before;
   p.col.hp = Math.min(p.col.hp, st.maxhp);
-  report(g, s, `Costruzione completata su ${p.name}: ${D.BUILD[bid].n}.`);
+  report(g, s, lv ? `Potenziamento completato su ${p.name}: ${D.BUILD[bid].n} di livello ${lv}.` : `Costruzione completata su ${p.name}: ${D.BUILD[bid].n}.`);
+}
+// navi cantiere ferme sulla colonia: un cantiere in più
+function colExt(g, h) {
+  const n = g.units.filter(u => u.s === h.obj.owner && u.q === h.q && u.r === h.r && D.SHIPS[u.type] && D.SHIPS[u.type].yard).length;
+  return { slots: Math.min(1, n) };
+}
+function colStats(g, h, pl) { return R.colonyStats(h.obj, R.faction(pl), colExt(g, h)); }
+function startUpgrade(g, s, p, t) {
+  const pl = g.players[s];
+  const lv = (t.lv || 1) + 1;
+  const cost = R.upgradeCost(t.b, lv, pl);
+  for (const k in cost) pl.res[k] -= cost[k];
+  pl.halfBuild = false;
+  const time = Math.max(1, D.upgradeTime(t.b, lv) - (D.doctrineFx(pl).fastBuild || 0));
+  t.c = { b: t.b, lv, left: time, tot: time, o: g.nextId++, paid: cost };
 }
 function progressBuilds(g, s) {
   const fac = R.faction(g.players[s]);
   for (const h of Object.values(g.hexes)) {
     if (!h.obj || h.obj.owner !== s || !h.obj.tiles) continue;
     const p = h.obj;
-    const slots = R.colonyStats(p, fac).slots;
+    const slots = R.colonyStats(p, fac, colExt(g, h)).slots;
     for (const { t } of buildQueue(p).slice(0, slots)) {
       t.c.left--;
       if (t.c.left <= 0) finishBuild(g, s, p, t);
@@ -417,8 +444,13 @@ function beginTurn(g, s) {
   }
   progressBuilds(g, s);
   // estrazione: la resa è già entrata con le entrate, qui si consumano le riserve
+  // navi ospedale
+  for (const hs of g.units.filter(x => x.s === s && D.SHIPS[x.type] && D.SHIPS[x.type].heal)) {
+    for (const u of g.units) if (u.s === s && dist(u, hs) <= 1 && u.hp < u.max) u.hp = Math.min(u.max, u.hp + D.SHIPS[hs.type].heal);
+  }
   for (const u of g.units.filter(x => x.s === s && x.mining)) {
     const h = g.hexes[key(u.q, u.r)];
+    if (h.neb && D.SHIPS[u.type].nebula && !h.obj) { u.mined = (u.mined || 0) + D.NEBULA_YIELD.en; u.lastYield = { ...D.NEBULA_YIELD }; report(g, s, `${unitName(u)}: +${D.NEBULA_YIELD.en} energia e +${D.NEBULA_YIELD.sci} scienza dalla nebulosa.`); continue; }
     if (!h.obj || h.obj.kind !== 'asteroids') { delete u.mining; continue; }
     const y = D.mineYield(u, h.obj);
     h.obj.res.met -= y.met; h.obj.res.rare -= y.rare;
@@ -476,7 +508,7 @@ function runAIs(g) {
 function score(g, s) {
   const pl = g.players[s];
   let cols = 0, blds = 0;
-  for (const h of Object.values(g.hexes)) if (h.obj && h.obj.owner === s) { cols++; blds += h.obj.tiles.filter(t => t.b).length; }
+  for (const h of Object.values(g.hexes)) if (h.obj && h.obj.owner === s) { cols++; blds += h.obj.tiles.reduce((n, t) => n + (t.b ? t.lv || 1 : 0), 0); }
   return cols * 5 + blds + pl.stats.salvage * 2 + pl.stats.kills * 2 + Math.floor(pl.stats.sciSpent / 10);
 }
 
@@ -486,7 +518,7 @@ function checkVictory(g, roundEnd) {
   g.players.forEach((pl, s) => {
     if (!pl.alive) return;
     const hasCol = Object.values(g.hexes).some(h => h.obj && h.obj.owner === s);
-    const hasColShip = g.units.some(u => u.s === s && u.type === 'colony');
+    const hasColShip = g.units.some(u => u.s === s && D.SHIPS[u.type] && D.SHIPS[u.type].colonizer);
     if (!hasCol && !hasColShip) { pl.alive = false; log(g, `${g.seats[s].name} è stata eliminata dalla corsa.`, s); }
   });
   const alive = g.players.map((p, s) => s).filter(s => g.players[s].alive);
@@ -659,6 +691,8 @@ function combatRoll(g, a, h, tg, support) {
   const mods = [];
   if (crit) { dmg += 2; mods.push({ n: 'Colpo critico', t: '+2 danni' }); }
   if (evade) { dmg = Math.max(1, Math.ceil(dmg / 2)); mods.push({ n: 'Manovra evasiva', t: 'danni dimezzati' }); }
+  const sg = a.type !== 'alien' && D.SHIPS[a.type] && D.SHIPS[a.type].siege;
+  if (sg && (tg.kind === 'colony' || tg.kind === 'nest' || tg.kind === 'natives')) { dmg *= sg; mods.push({ n: 'Bombardamento orbitale', t: `danni ×${sg}` }); }
   if (a.s === -1 && tg.kind === 'colony') {
     const st = R.colonyStats(h.obj, R.faction(g.players[h.obj.owner]));
     if (st.xeno) { dmg = Math.ceil(dmg / 2); mods.push({ n: 'Laboratorio xenologico', t: 'danni alieni dimezzati' }); }
@@ -715,7 +749,7 @@ function damageTarget(g, s, h, tg, dmg, attacker) {
     const ret = Math.floor(st.def / 2);
     if (p.col.hp <= 0 && (p.col.mods || []).includes('chrono')) { p.col.hp = 1; report(g, owner, `Lo Scudo temporale ha salvato la colonia su ${p.name}.`); return ret; }
     if (p.col.hp <= 0) {
-      if (s >= 0 && attacker && attacker.type === 'cruiser') {
+      if (s >= 0 && attacker && D.SHIPS[attacker.type] && D.SHIPS[attacker.type].conquer) {
         p.owner = s;
         p.col.hp = 5;
         g.players[s].stats.kills += 2;
@@ -857,6 +891,74 @@ function salvage0(g, s, h, mult) {
 }
 
 // ---------- azioni del giocatore ----------
+// ---------- super nave: abilità ----------
+function abilReady(g, u, ab) { return !u.cd || !u.cd[ab] || g.turn >= u.cd[ab]; }
+function useAbility(g, s, a) {
+  const pl = g.players[s];
+  const u = myUnit(g, s, a.unit);
+  if (!u) return 'Nave non trovata.';
+  const sd = D.SHIPS[u.type], ab = D.ABIL[a.ab];
+  if (!ab || !(sd.abil || []).includes(a.ab)) return 'Questa nave non ha questa capacità.';
+  if (!abilReady(g, u, a.ab)) return `${ab.n} di nuovo pronto al turno ${u.cd[a.ab]}.`;
+  const h = g.hexes[key(a.q, a.r)];
+  if (!h) return 'Bersaglio non valido.';
+  if (dist(u, h) > ab.range) return `Bersaglio troppo lontano (massimo ${ab.range} esagoni).`;
+  const setCd = () => { u.cd = u.cd || {}; u.cd[a.ab] = g.turn + ab.cd; };
+  if (a.ab === 'hyper') {
+    if (!pl.explored[key(h.q, h.r)]) return 'Puoi saltare solo in un settore esplorato.';
+    if (!passable(g, h, s)) return 'Destinazione invalicabile o occupata.';
+    if (u.sq) { delete u.sq; cleanSquads(g, s); }
+    u.q = h.q; u.r = h.r; u.mp = 0; u.jumped = true; delete u.dest; delete u.mining;
+    setCd();
+    log(g, `${g.seats[s].name}: il ${sd.n} compie un salto iperspaziale.`, s);
+    updateVision(g, s);
+    return null;
+  }
+  if (u.attacked) return 'La nave ha già fatto fuoco in questo turno.';
+  return withAct(g, () => {
+    const o = h.obj;
+    if (a.ab === 'annihilate') {
+      if (!o || o.kind !== 'moon') return 'Il bersaglio deve essere una luna.';
+      if (o.owner === s) return 'Non puoi distruggere una tua colonia.';
+      if (o.owner !== null && o.owner !== undefined && g.players[o.owner].capital === key(h.q, h.r)) return 'Il nucleo di una capitale resiste al disintegratore.';
+      const owner = o.owner;
+      const ev = lootEvent(g, s, 'Disintegratore lunare', sd.n);
+      h.obj = { kind: 'asteroids', name: 'Detriti di ' + o.name, dens: 3, res: { met: 260, rare: 30 }, resMax: { met: 260, rare: 30 } };
+      if (owner !== null && owner !== undefined) {
+        pl.stats.kills += 3;
+        addLoot(g, s, 'pts', 6);
+        report(g, owner, `Il ${sd.n} di ${g.seats[s].name} ha polverizzato la tua colonia su ${o.name}.`);
+      }
+      for (const x of g.units.filter(x => x.q === h.q && x.r === h.r && x.s !== s)) { x.hp -= 8; if (x.hp <= 0) killUnit(g, x); }
+      if (ev) ev.notes.push(`${o.name} è stata ridotta in polvere: ora è un campo di asteroidi ricchissimo (260 metalli, 30 terre rare).`);
+      log(g, `${g.seats[s].name} disintegra la luna ${o.name} con il ${sd.n}!`, s);
+    } else if (a.ab === 'nuke') {
+      if (o && o.kind === 'nest') {
+        damageTarget(g, s, h, { kind: 'nest' }, 9999, u);
+        addLoot(g, s, 'note', 'Il nido è stato vaporizzato dal bombardamento atomico.', 'Bombardamento atomico', sd.n);
+      } else if (o && (o.kind === 'planet' || o.kind === 'moon') && o.natives) {
+        damageTarget(g, s, h, { kind: 'natives' }, 9999, u);
+        addLoot(g, s, 'note', `I nativi di ${o.name} sono stati annientati.`, 'Bombardamento atomico', sd.n);
+      } else if (o && o.col && o.owner !== s && o.owner !== null) {
+        let n = 0;
+        for (const t of o.tiles) { if (t.c) delete t.c; if (t.b && t.b !== 'hq') { t.b = null; delete t.lv; n++; } }
+        delete (o.tiles.find(t => t.b === 'hq') || {}).lv;
+        o.col.hp = 1;
+        pl.stats.kills += 2;
+        addLoot(g, s, 'pts', 4, 'Bombardamento atomico', sd.n);
+        addLoot(g, s, 'note', `Su ${o.name} sono state rase al suolo ${n} strutture: resta solo il modulo di comando, con 1 punto di integrità.`);
+        report(g, o.owner, `Bombardamento atomico del ${sd.n} di ${g.seats[s].name}: su ${o.name} sono state distrutte ${n} strutture.`);
+      } else return 'Bersaglio non valido: serve una colonia nemica, un pianeta con nativi o un nido.';
+      log(g, `${g.seats[s].name} scatena un bombardamento atomico su ${o.name}!`, s);
+    } else return 'Capacità sconosciuta.';
+    setCd();
+    u.attacked = true; u.mp = Math.max(0, u.mp - 1);
+    const le = pl.events && pl.events[pl.events.length - 1];
+    if (le && le.act === g._act) { le.sup = a.ab; le.ship = u.type; }
+    return null;
+  });
+}
+
 function capitalHex(g, s) {
   const c = g.hexes[g.players[s].capital];
   if (c.obj && c.obj.owner === s) return c;
@@ -1088,25 +1190,25 @@ function act(g, s, a) {
         const u = myUnit(g, s, a.unit);
         if (!u) return 'Nave non trovata.';
         const h = g.hexes[key(u.q, u.r)];
-        if (!h.obj || h.obj.kind !== 'asteroids') return 'Qui non ci sono asteroidi.';
+        const neb = h.neb && !h.obj && D.SHIPS[u.type].nebula;
+        if (!neb && (!h.obj || h.obj.kind !== 'asteroids')) return D.SHIPS[u.type].nebula ? 'Serve un campo di asteroidi o una nebulosa.' : 'Qui non ci sono asteroidi.';
         if (a.stop) { delete u.mining; return null; }
         if (u.mining) return 'La nave sta già estraendo.';
-        D.fieldInit(h.obj);
-        if (h.obj.res.met <= 0) return 'Il campo è esaurito.';
+        if (!neb) { D.fieldInit(h.obj); if (h.obj.res.met <= 0) return 'Il campo è esaurito.'; }
         u.mining = true; u.miningSince = g.turn; u.mined = 0; u.acted = true; u.mp = 0; delete u.dest;
         if (u.sq) { delete u.sq; cleanSquads(g, s); }
-        log(g, `${g.seats[s].name}: ${unitName(u)} avvia l'estrazione su ${h.obj.name}.`, s);
+        log(g, `${g.seats[s].name}: ${unitName(u)} avvia ${neb ? 'la raccolta nella nebulosa' : "l'estrazione su " + h.obj.name}.`, s);
         return null;
       }
       case 'colonize': {
         const u = myUnit(g, s, a.unit);
-        if (!u || u.type !== 'colony') return 'Serve una nave colonia.';
+        if (!u || !D.SHIPS[u.type].colonizer) return 'Serve una nave colonia.';
         const h = g.hexes[key(u.q, u.r)];
         if (!h.obj || !(h.obj.kind === 'planet' || h.obj.kind === 'moon')) return 'Si può colonizzare solo un pianeta o un satellite.';
         if (h.obj.owner !== null) return 'Questo mondo è già colonizzato.';
         if (h.obj.natives) return 'I nativi ostili impediscono lo sbarco: pacificali o sconfiggili.';
         killUnit(g, u);
-        colonize(g, s, h);
+        colonize(g, s, h, false, D.SHIPS[u.type].ark);
         updateVision(g, s);
         return null;
       }
@@ -1146,7 +1248,7 @@ function act(g, s, a) {
         if (!D.canBuildOn(a.b, t.t, p.ptype)) return 'Non si può costruire qui.';
         if (!D.isUnlocked(a.b, pl.techs)) return `Prima devi completare la ricerca «${D.TECHS[D.techFor(a.b)].n}».`;
         if (buildQueue(p).length >= D.MAX_QUEUE) return `La coda di costruzione di ${p.name} è piena (${D.MAX_QUEUE}).`;
-        const slotsNow = R.colonyStats(p, R.faction(pl)).slots;
+        const slotsNow = colStats(g, h, pl).slots;
         if (p.col.ord && p.col.ord.t === g.turn && p.col.ord.n >= slotsNow) return `${p.name} ha già ricevuto ${slotsNow === 1 ? 'un ordine' : slotsNow + ' ordini'} in questo turno: una colonia avvia al massimo un ordine per cantiere a turno. Costruisci una Fabbrica per avere più cantieri.`;
         const cost = R.buildCost(a.b, pl);
         if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
@@ -1156,6 +1258,29 @@ function act(g, s, a) {
         log(g, `${g.seats[s].name} avvia la costruzione di ${D.BUILD[a.b].n} su ${p.name}.`, s);
         return null;
       }
+      case 'levelup': {
+        const h = g.hexes[a.hex];
+        if (!h || !h.obj || h.obj.owner !== s || !h.obj.col) return 'Non è una tua colonia.';
+        const p = h.obj;
+        const t = p.tiles[a.tile];
+        if (!t || !t.b) return 'Qui non c\'è un edificio.';
+        if (t.c) return 'Questo edificio è già in lavorazione.';
+        const lv = (t.lv || 1) + 1;
+        if (!D.BUILD[t.b].lv) return 'Questo edificio non si può potenziare.';
+        if (lv > D.MAX_LV) return 'L\'edificio è già al livello massimo.';
+        if (!D.canLevel(t.b, lv, pl.techs)) return `Il livello 3 richiede la ricerca «${D.TECHS[D.LV3_TECH].n}».`;
+        if (buildQueue(p).length >= D.MAX_QUEUE) return `La coda di costruzione di ${p.name} è piena (${D.MAX_QUEUE}).`;
+        const slotsNow = colStats(g, h, pl).slots;
+        if (p.col.ord && p.col.ord.t === g.turn && p.col.ord.n >= slotsNow) return `${p.name} ha già usato tutti gli ordini di questo turno.`;
+        const cost = R.upgradeCost(t.b, lv, pl);
+        if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
+        startUpgrade(g, s, p, t);
+        if (!p.col.ord || p.col.ord.t !== g.turn) p.col.ord = { t: g.turn, n: 0 };
+        p.col.ord.n++; t.c.t = g.turn;
+        log(g, `${g.seats[s].name} potenzia ${D.BUILD[t.b].n} al livello ${lv} su ${p.name}.`, s);
+        return null;
+      }
+      case 'ability': return useAbility(g, s, a);
       case 'demolish': {
         const h = g.hexes[a.hex];
         if (!h || !h.obj || h.obj.owner !== s) return 'Non è una tua colonia.';
@@ -1168,7 +1293,7 @@ function act(g, s, a) {
         if (!t || !t.b || t.b === 'hq') return 'Niente da demolire.';
         const b = D.BUILD[t.b];
         pl.res.met += Math.floor((b.cost.met || 0) / 2);
-        t.b = null;
+        t.b = null; delete t.lv;
         return null;
       }
       case 'buildShip': {
@@ -1177,12 +1302,17 @@ function act(g, s, a) {
         const st = R.colonyStats(h.obj, R.faction(pl));
         if (!st.port) return 'Serve uno spazioporto in questa colonia.';
         if (!D.SHIPS[a.ship]) return 'Nave sconosciuta.';
+        const miss = R.shipReqs(a.ship, st, pl, g.units.some(u => u.s === s && u.type === a.ship)).find(x => !x.ok);
+        if (miss) return `Requisito mancante: ${miss.t}.`;
         if (g.units.some(u => u.q === h.q && u.r === h.r && u.s !== s)) return 'L\'orbita è occupata da nemici.';
         const cost = R.shipCost(a.ship, pl, playerTotals(g, s).factories);
         if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
         for (const k in cost) pl.res[k] -= cost[k];
         addUnit(g, a.ship, s, h.q, h.r);
-        log(g, `${g.seats[s].name} vara ${D.SHIPS[a.ship].n} su ${h.obj.name}.`, s);
+        if (D.SHIPS[a.ship].super) {
+          log(g, `${g.seats[s].name} vara il ${D.SHIPS[a.ship].n} su ${h.obj.name}! Tutta la galassia trema.`, s);
+          g.players.forEach((p2, s2) => { if (s2 !== s) report(g, s2, `${g.seats[s].name} ha varato il ${D.SHIPS[a.ship].n} su ${h.obj.name}.`); });
+        } else log(g, `${g.seats[s].name} vara ${D.SHIPS[a.ship].n} su ${h.obj.name}.`, s);
         return null;
       }
       case 'play': return playCard(g, s, a);
@@ -1322,7 +1452,8 @@ function aiTurn(g, s) {
   for (const u of g.units.filter(x => x.s === s)) {
     if (!g.units.includes(u)) continue;
     const here = g.hexes[key(u.q, u.r)];
-    if (u.type === 'colony') {
+    const sd = D.SHIPS[u.type];
+    if (sd.colonizer) {
       const cands = hexes.filter(h => h.obj && (h.obj.kind === 'planet' || h.obj.kind === 'moon') && h.obj.owner === null && !h.obj.natives && !targeted.has(key(h.q, h.r)) && !g.units.some(x => x.s !== s && x.q === h.q && x.r === h.r));
       cands.sort((a, b) => dist(a, u) - dist(b, u));
       const t = cands[0];
@@ -1330,7 +1461,7 @@ function aiTurn(g, s) {
       targeted.add(key(t.q, t.r));
       if (t !== here) moveToward(g, u, t);
       const h2 = g.hexes[key(u.q, u.r)];
-      if (h2 === t) { killUnit(g, u); colonize(g, s, t); }
+      if (h2 === t) { killUnit(g, u); colonize(g, s, t, false, sd.ark); }
     } else if (u.type === 'scout') {
       const w = hexes.filter(h => h.obj && h.obj.kind === 'wreck').sort((a, b) => dist(a, u) - dist(b, u))[0];
       if (w && dist(w, u) <= 10) {
@@ -1340,12 +1471,12 @@ function aiTurn(g, s) {
         const t = pick(hexes);
         moveToward(g, u, t);
       }
-    } else if (u.type === 'miner') {
+    } else if (sd.mine) {
       if (u.mining) continue;
       const a = hexes.filter(h => h.obj && h.obj.kind === 'asteroids' && !g.units.some(x => x !== u && x.mining && x.q === h.q && x.r === h.r)).sort((a, b) => dist(a, u) - dist(b, u))[0];
       if (a && !(a.q === u.q && a.r === u.r)) moveToward(g, u, a);
       if (a && a.q === u.q && a.r === u.r) act(g, s, { type: 'mine', unit: u.id });
-    } else if (u.type === 'cruiser') {
+    } else if (u.atk > 0 && sd.conquer) {
       const near = hexes.filter(h => dist(h, u) <= 1 && hostileTargets(g, s, h).some(t => t.kind !== 'colony' && (t.kind !== 'unit' || t.u.s === -1 || g.turn > 25)));
       if (near.length && u.hp > 4) { doAttack(g, u, near[0]); continue; }
       const threats = g.units.filter(x => x.s === -1 && dist(x, u) <= 6);
@@ -1389,24 +1520,38 @@ function aiTurn(g, s) {
       done = true;
       break;
     }
+    // potenziamenti degli edifici avanzati
+    if (!done && g.turn > 12 && Math.random() < 0.5) {
+      const ups = p.tiles.filter(t => t.b && !t.c && D.BUILD[t.b].lv && D.canLevel(t.b, (t.lv || 1) + 1, pl.techs) && (t.lv || 1) < D.MAX_LV);
+      ups.sort((a, b) => (['port', 'lab', 'factory', 'market', 'shield', 'turret'].indexOf(a.b) + 10) % 20 - (['port', 'lab', 'factory', 'market', 'shield', 'turret'].indexOf(b.b) + 10) % 20);
+      for (const t of ups) {
+        const cost = R.upgradeCost(t.b, (t.lv || 1) + 1, pl);
+        if (R.canAfford(pl.res, cost) && pl.res.cr > 80) { startUpgrade(g, s, p, t); done = true; break; }
+      }
+    }
     if (done) builds--;
   }
   // navi nuove
-  const port = myCols.find(h => R.colonyStats(h.obj, fac).port);
-  if (port && !g.units.some(u => u.q === port.q && u.r === port.r && u.s !== s)) {
+  const port = myCols.map(h => ({ h, st: R.colonyStats(h.obj, fac) })).filter(x => x.st.port).sort((a, b) => b.st.port - a.st.port)[0];
+  if (port && !g.units.some(u => u.q === port.h.q && u.r === port.h.r && u.s !== s)) {
     const count = t => g.units.filter(u => u.s === s && u.type === t).length;
     const want = [];
+    const war = g.units.filter(u => u.s === s && u.atk > 0).length;
+    if (port.st.port >= 3 && war < 4 + Math.floor(g.turn / 12)) want.push(Math.random() < 0.4 ? 'battleship' : 'destroyer');
+    if (port.st.port >= 2 && war < 3 + Math.floor(g.turn / 12)) want.push(pick(['frigate', 'frigate', 'bomber', 'fighter']));
+    if (port.st.port >= 2 && count('hauler') < 1 && g.turn > 25) want.push('hauler');
     if (count('colony') < 1 && myCols.length < 10 && g.turn % 3 === 0) want.push('colony');
     if (count('cruiser') < 2 + Math.floor(g.turn / 15)) want.push('cruiser');
     if (count('scout') < 1) want.push('scout');
     if (count('miner') < 1 && g.turn > 6) want.push('miner');
     for (const sid of want) {
       const cost = R.shipCost(sid, pl, tot.factories);
-      if (R.canAfford(pl.res, cost)) { for (const k in cost) pl.res[k] -= cost[k]; addUnit(g, sid, s, port.q, port.r); break; }
+      if (R.shipReqs(sid, port.st, pl, false).some(x => !x.ok)) continue;
+      if (R.canAfford(pl.res, cost)) { for (const k in cost) pl.res[k] -= cost[k]; addUnit(g, sid, s, port.h.q, port.h.r); break; }
     }
   }
   // spazioporto: l'IA ripara e potenzia gli incrociatori
-  for (const u of g.units.filter(x => x.s === s && x.type === 'cruiser')) {
+  for (const u of g.units.filter(x => x.s === s && x.atk > 0 && D.SHIPS[x.type].conquer)) {
     const h = g.hexes[key(u.q, u.r)];
     if (!h.obj || h.obj.owner !== s || !h.obj.col || !R.colonyStats(h.obj, fac).port) continue;
     if (u.hp < u.max) act(g, s, { type: 'repair', unit: u.id });

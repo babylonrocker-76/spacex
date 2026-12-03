@@ -382,7 +382,7 @@
     const here = V.hexes[key(su.q, su.r)];
     const acts = [];
     if (myTurn()) {
-      if (su.type === 'colony' && here.obj && (here.obj.kind === 'planet' || here.obj.kind === 'moon') && here.obj.owner === null)
+      if (sd.colonizer && here.obj && (here.obj.kind === 'planet' || here.obj.kind === 'moon') && here.obj.owner === null)
         acts.push(btn('colonize', `Fonda colonia su ${esc(here.obj.name)}`, 'colony', 'primary big', here.obj.natives ? 'disabled title="Nativi ostili presenti"' : ''));
       if (here.obj && here.obj.kind === 'wreck' && !su.acted) acts.push(btn('salvage', 'Recupera il relitto', 'salvage', 'primary'));
     }
@@ -412,8 +412,8 @@
       html += `<p class="hint">${grp.length > 1 ? 'Clicca un esagono colorato per muovere subito tutta la squadra (alla velocità della nave più lenta), oppure un esagono lontano per impostare una rotta comune.' : 'Clicca un esagono colorato per muoverla subito, oppure un esagono lontano per impostare una rotta.'}</p>`;
     }
     html = `<section class="pc sel">${html}</section>`;
-    html += miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
-    if (su.type === 'colony') html += colonyHelp(su);
+    html += abilityCard(su) + nebulaCard(su, here) + miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
+    if (sd.colonizer) html += colonyHelp(su);
     return html;
   }
 
@@ -429,7 +429,7 @@
         ${resBar}<p class="hint">Continua da sola finché il campo non si esaurisce (circa ${turnsLeft} turn${turnsLeft === 1 ? 'o' : 'i'})${su.mined ? `; finora ha estratto ${su.mined} metalli` : ''}. Se la muovi o le dai una rotta, l'estrazione si ferma.</p>
         ${myTurn() ? `<div class="actions">${btn('minestop', 'Interrompi l\'estrazione', 'x')}</div>` : ''}`, 'mining');
     }
-    return card('Campo di asteroidi', 'mine', `<p class="desc">Questa nave può estrarre ${yieldTxt}${su.type === 'miner' ? '' : ' (un cargo minerario rende molto di più e trova anche terre rare)'}.</p>${resBar}
+    return card('Campo di asteroidi', 'mine', `<p class="desc">Questa nave può estrarre ${yieldTxt}${D.SHIPS[su.type].mine ? '' : ' (un cargo minerario rende molto di più e trova anche terre rare)'}.</p>${resBar}
       <p class="hint">In modalità estrazione la nave resta impegnata per tutto il turno e poi continua da sola nei turni successivi, finché non le dai un altro ordine o il campo si esaurisce (circa ${turnsLeft} turni).</p>
       ${myTurn() ? `<div class="actions">${btn('mine', 'Avvia l\'estrazione', 'mine', 'primary big', su.acted ? 'disabled title="La nave ha già agito in questo turno"' : '')}</div>` : ''}`, 'mining');
   }
@@ -464,6 +464,57 @@
       body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b>${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span>${status}</div>`;
     }
     return card(`Spazioporto di ${esc(o.name)}`, 'build', body, 'yard');
+  }
+
+  // spazioporto: navi divise per classe, con i requisiti di livello
+  function portCard(o, st) {
+    const p = me(), col = myFac().color;
+    const groups = { war: [], civ: [], ind: [], super: [] };
+    for (const sid of Object.keys(D.SHIPS)) groups[D.shipCls(sid)].push(sid);
+    const row = sid => {
+      const sd = D.SHIPS[sid], cost = R.shipCost(sid, p, p.totals.factories);
+      const reqs = R.shipReqs(sid, st, p, V.units.some(u => u.s === V.you && u.type === sid));
+      const reqOk = reqs.every(x => x.ok), afford = R.canAfford(p.res, cost), ok = myTurn() && reqOk && afford;
+      const lvl = sd.port || 1;
+      const stats = `<span class="shst">${IC('hull')}${sd.hp}</span><span class="shst">${IC('atk')}${sd.atk}</span><span class="shst">${IC('def')}${sd.def}</span><span class="shst">${IC('move')}${sd.mp}</span>`;
+      const miss = reqs.filter(x => !x.ok);
+      return `<div class="shrow ${reqOk ? '' : 'locked'} ${sd.super ? 'super' : ''}"><img src="${G.shipURL({ type: sid }, col)}" alt=""><div class="shb"><div class="shh"><b>${esc(sd.n)}</b><span class="lvb l${lvl}">porto ${ROMAN[lvl]}</span>${sd.unique ? '<span class="lvb uq">unica</span>' : ''}</div><div class="shs">${stats}</div><small>${esc(sd.d)}</small>
+        ${sd.super ? `<ul class="reqs">${reqs.map(x => `<li class="${x.ok ? 'ok' : 'no'}">${IC(x.ok ? 'check' : 'x')}${esc(x.t)}</li>`).join('')}</ul>` : miss.length ? `<small class="noc">Serve: ${esc(miss.map(x => x.t).join(', '))}</small>` : ''}
+        <small class="cost ${afford ? '' : 'noc'}">${esc(R.costText(cost))}</small></div><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Vara</button></div>`;
+    };
+    const lvTxt = st.port >= 3 ? 'Livello III: tutte le navi disponibili.' : `Livello ${ROMAN[st.port]}: potenzia lo spazioporto dalla superficie per sbloccare nuove navi.`;
+    return card(`Spazioporto · livello ${ROMAN[st.port]}`, 'fleet', `<p class="hint">${lvTxt}</p>` + ['war', 'civ', 'ind', 'super'].map(k => `<h4 class="shcat">${esc(D.SHIP_CLS[k])}</h4><div class="shlist">${groups[k].map(row).join('')}</div>`).join(''), 'port');
+  }
+  // capacità speciali della super nave
+  function abilityCard(su) {
+    const sd = D.SHIPS[su.type];
+    if (!(sd.abil || []).length) return '';
+    const ready = ab => !su.cd || !su.cd[ab] || V.turn >= su.cd[ab];
+    const inRange = (h, r) => dist(su, h) <= r && h.fog !== 2;
+    let body = '';
+    for (const ab of sd.abil) {
+      const A = D.ABIL[ab], rd = ready(ab);
+      let tg = [];
+      if (ab === 'annihilate') tg = Object.values(V.hexes).filter(h => h.obj && h.obj.kind === 'moon' && h.obj.owner !== V.you && inRange(h, A.range) && !(h.obj.owner !== null && h.obj.owner !== undefined && V.players[h.obj.owner] && V.players[h.obj.owner].capital === key(h.q, h.r)));
+      if (ab === 'nuke') tg = Object.values(V.hexes).filter(h => h.obj && inRange(h, A.range) && (h.obj.kind === 'nest' || ((h.obj.kind === 'planet' || h.obj.kind === 'moon') && (h.obj.natives || (h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== V.you)))));
+      let acts = '';
+      if (ab === 'hyper') {
+        const k = ui.sel, h = k && V.hexes[k];
+        const okh = h && k !== key(su.q, su.r) && h.fog !== 2 && !(h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) && !V.units.some(x => x.q === h.q && x.r === h.r && x.s !== V.you);
+        acts = okh ? `<button class="small primary" data-a="abil" data-ab="hyper" data-k="${k}" ${rd && myTurn() ? '' : 'disabled'}>Salta in ${esc(placeName(h.q, h.r))}</button>` : '<small class="hint">Seleziona sulla mappa un settore esplorato e libero.</small>';
+      } else {
+        acts = tg.length ? tg.map(h => `<button class="small danger" data-a="abil" data-ab="${ab}" data-k="${key(h.q, h.r)}" ${rd && !su.attacked && myTurn() ? '' : 'disabled'}>${esc(h.obj.name)} · ${dist(su, h)} es.</button>`).join('') : `<small class="hint">Nessun bersaglio entro ${A.range} esagoni.</small>`;
+      }
+      body += `<div class="abil ${rd ? '' : 'cd'}"><div class="abh">${IC(ab === 'hyper' ? 'warp' : ab === 'nuke' ? 'nuke' : 'moon')}<b>${esc(A.n)}</b><span class="lvb ${rd ? 'ok' : ''}">${rd ? 'pronto' : 'pronto al turno ' + su.cd[ab]}</span></div><small>${esc(A.d)} Ricarica: ${A.cd} turni.</small><div class="abacts">${acts}</div></div>`;
+    }
+    return card('Armi e motori della super nave', 'nuke', body, 'super');
+  }
+  // collettore di nebulosa
+  function nebulaCard(su, here) {
+    if (!D.SHIPS[su.type].nebula || !here.neb || here.obj) return '';
+    const y = D.NEBULA_YIELD;
+    if (su.mining) return card('Raccolta nella nebulosa', 'mine', `<div class="mining-live"><div class="mprog"><i></i></div><p>Il collettore raccoglie <b>+${y.en} energia</b> e <b>+${y.sci} scienza</b> a ogni turno. La nebulosa non si esaurisce.</p></div>${myTurn() ? `<div class="actions">${btn('minestop', 'Interrompi la raccolta', 'x')}</div>` : ''}`, 'mining');
+    return card('Nebulosa', 'mine', `<p class="desc">Qui il collettore può raccogliere +${y.en} energia e +${y.sci} scienza a turno, senza limiti.</p>${myTurn() ? `<div class="actions">${btn('mine', 'Avvia la raccolta', 'mine', 'primary big', su.acted ? 'disabled' : '')}</div>` : ''}`, 'mining');
   }
 
   function overviewHTML() {
@@ -503,7 +554,7 @@
       html += `<section class="pc">${hero(`<img src="${G.bodyURL(o)}" alt="">`, o.kind === 'moon' ? 'Satellite' : 'Pianeta', esc(o.name), `${esc(pt.n)} · ${esc(D.SIZES[o.size].n.toLowerCase())}`, tag)}
         <div class="stats">${stat('grav', 'Gravità', o.grav + ' g')}${stat('temp', 'Temperatura', o.temp + ' °C')}${stat('atmo', 'Atmosfera', esc(o.atmo))}${stat('zones', 'Zone', o.tiles ? o.tiles.length : o.nTiles)}${parent ? stat('orbit', 'Orbita', esc(parent.name)) : ''}</div>${notes}</section>`;
       if (o.owner === V.you && o.tiles) {
-        const st = R.colonyStats(o, myFac());
+        const st = colSt(o);
         const q = o.tiles.filter(t => t.c).sort((a, b) => a.c.o - b.c.o);
         html += card('La tua colonia', 'colony', `
           <div class="stats">${stat('def', 'Integrità', `${o.col.hp}/${st.maxhp}`, `<span class="bar"><i style="width:${Math.min(100, o.col.hp / st.maxhp * 100)}%"></i></span>`)}${stat('hull', 'Difesa', st.def)}${stat('build', 'Edifici', st.buildings)}${stat('store', 'Stoccaggio', '+' + st.store)}</div>
@@ -511,19 +562,13 @@
           <h4>Produzione per turno</h4>
           <div class="prod">${D.RES.map(r => `<span class="${st.net[r.k] < 0 ? 'neg' : st.net[r.k] > 0 ? 'pos' : ''}" title="${esc(r.n)}">${resIcon(r.k)}${st.net[r.k] >= 0 ? '+' : ''}${st.net[r.k]}</span>`).join('')}</div>
           <h4>Cantiere ${Math.min(q.length, st.slots)}/${st.slots}</h4>
-          ${q.length ? `<div class="rows">${q.map((t, i) => `<div class="row static"><img src="${G.buildingURL(t.c.b, myFac().color)}" alt=""><span><b>${esc(D.BUILD[t.c.b].n)}</b><small>${i < st.slots ? (t.c.left === 1 ? 'Pronto al prossimo turno' : 'Mancano ' + t.c.left + ' turni') : 'In coda'}</small></span></div>`).join('')}</div>` : '<p class="hint">Nessuna costruzione in corso: apri la superficie per costruire.</p>'}
+          ${q.length ? `<div class="rows">${q.map((t, i) => `<div class="row static"><img src="${G.buildingURL(t.c.b, myFac().color)}" alt=""><span><b>${esc(D.BUILD[t.c.b].n)}${t.c.lv ? ' → liv. ' + ROMAN[t.c.lv] : ''}</b><small>${i < st.slots ? (t.c.left === 1 ? 'Pronto al prossimo turno' : 'Mancano ' + t.c.left + ' turni') : 'In coda'}</small></span></div>`).join('')}</div>` : '<p class="hint">Nessuna costruzione in corso: apri la superficie per costruire.</p>'}
           <div class="actions">${btn('surface', 'Apri la superficie', 'build', 'primary big')}</div>`);
-        if (st.port) {
-          html += card('Spazioporto', 'fleet', `<div class="rows">${Object.keys(D.SHIPS).map(sid => {
-            const cost = R.shipCost(sid, me(), me().totals.factories);
-            const ok = myTurn() && R.canAfford(me().res, cost);
-            return `<div class="row static"><img src="${G.shipURL({ type: sid }, myFac().color)}" alt=""><span><b>${esc(D.SHIPS[sid].n)}</b><small>${esc(D.SHIPS[sid].d)}</small><small class="cost">${esc(R.costText(cost))}</small></span><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Vara</button></div>`;
-          }).join('')}</div>`);
-        }
+        if (st.port) html += portCard(o, st);
       } else if (o.owner !== null && o.owner !== undefined) {
-        html += card('Colonia straniera', 'def', `<div class="stats">${stat('build', 'Edifici', o.nBuild || 0)}${stat('def', 'Integrità', o.col ? o.col.hp : '?')}</div><p class="hint">Un incrociatore che ne azzera l'integrità la conquista.</p>`);
+        html += card('Colonia straniera', 'def', `<div class="stats">${stat('build', 'Edifici', o.nBuild || 0)}${stat('def', 'Integrità', o.col ? o.col.hp : '?')}</div><p class="hint">Una nave da guerra che ne azzera l'integrità la conquista.</p>`);
       } else if (!o.natives) {
-        const cs = V.units.filter(u => u.s === V.you && u.type === 'colony');
+        const cs = V.units.filter(u => u.s === V.you && D.SHIPS[u.type].colonizer);
         html += card('Mondo libero', 'colony', `<p class="desc">Puoi fondare una colonia qui: porta sopra questo esagono una <b>Nave colonia</b> e premi «Fonda colonia».${cs.length ? '' : ' Non ne hai: varane una dallo spazioporto della capitale.'}</p>${cs.length ? `<div class="actions">${cs.map(u => btn('selcol', `Usa la nave colonia · ${dist(u, h)} esagoni`, 'route', 'primary', `data-id="${u.id}"`)).join('')}</div>` : ''}`, 'good');
       }
       if (o.natives) html += card(esc(o.natives.n) + ' · ostili', 'alien', `<p class="desc">${esc(o.natives.d)}</p><div class="stats">${stat('hull', 'Forza', `${o.natives.hp}/${o.natives.max}`, `<span class="bar"><i style="width:${o.natives.hp / o.natives.max * 100}%;background:#ff9a3c"></i></span>`)}</div><p class="hint">Impediscono la colonizzazione: attaccali con un incrociatore o usa la carta «Contatto xenologico».</p>`, 'bad');
@@ -577,6 +622,7 @@
     if (a === 'repair') { act('repair', { unit: su }); return; }
     if (a === 'upgrade') { act('upgrade', { unit: su, up: ds.up }); return; }
     if (a === 'minestop') { act('mine', { unit: su, stop: true }); return; }
+    if (a === 'abil') { const h = V.hexes[ds.k]; act('ability', { unit: su, ab: ds.ab, q: h.q, r: h.r }); return; }
     if (['salvage', 'mine', 'colonize'].includes(a)) act(a, { unit: su });
   }
 
@@ -585,10 +631,10 @@
   function drawBuildBadge(o, x, y, t) {
     const q = o.tiles.filter(tl => tl.c).sort((a, b) => a.c.o - b.c.o);
     if (!q.length) return;
-    const slots = R.colonyStats(o, myFac()).slots;
+    const slots = colSt(o).slots;
     const act = q.slice(0, slots), wait = q.length - act.length;
     const c0 = act[0].c;
-    const label = `${D.BUILD[c0.b].n} · ${c0.left} turn${c0.left === 1 ? 'o' : 'i'}` + (act.length > 1 ? ` (+${act.length - 1} in cantiere)` : '') + (wait ? ` · ${wait} in coda` : '');
+    const label = `${D.BUILD[c0.b].n}${c0.lv ? ' → liv. ' + ROMAN[c0.lv] : ''} · ${c0.left} turn${c0.left === 1 ? 'o' : 'i'}` + (act.length > 1 ? ` (+${act.length - 1} in cantiere)` : '') + (wait ? ` · ${wait} in coda` : '');
     ctx.font = '600 10px "Chakra Petch", sans-serif';
     const w = ctx.measureText(label).width + 26, hgt = 16;
     ctx.fillStyle = 'rgba(8,12,22,.9)'; ctx.strokeStyle = '#ffc23d'; ctx.lineWidth = 1;
@@ -849,7 +895,7 @@
     }
     // mondi colonizzabili quando è selezionata una nave colonia
     const selU = ui.selUnit && unitById(ui.selUnit);
-    if (selU && selU.type === 'colony') {
+    if (selU && D.SHIPS[selU.type] && D.SHIPS[selU.type].colonizer) {
       for (const h of hexes) {
         if (!isFreeWorld(h) || !vis(h)) continue;
         const [x, y] = hexPos(h.q, h.r), rad = G.bodyRadius(h.obj);
@@ -1094,20 +1140,109 @@
 
   function openResearch() { $('#research').classList.remove('hidden'); renderResearch(); }
   $('#btnResearch').onclick = openResearch;
+  // ---------- albero tecnologico (zoom e trascinamento) ----------
+  const TT = { x: 0, y: 0, k: 1, sel: null, init: false, fitted: false, drag: null, moved: false };
+  const TT_W = 250, TT_H = 128, TT_CX = 330, TT_RY = 158;
+  const TT_COL = ['Edifici di base', 'Livello 1 · fondamenta', 'Livello 2 · specializzazione', 'Livello 3 · tecnologie avanzate', 'Livello 4 · fisica di frontiera', 'Livello 5 · super nave'];
+  function ttLayout() {
+    const ids = Object.keys(D.TECHS), pos = { base: { c: 0, i: 0 } }, cols = [['base']];
+    const maxL = Math.max(...ids.map(D.techLevel));
+    for (let lv = 1; lv <= maxL; lv++) {
+      const list = ids.filter(id => D.techLevel(id) === lv);
+      const bary = id => { const r = D.TECHS[id].req; return r.length ? r.reduce((t, x) => t + pos[x].i, 0) / r.length : ids.indexOf(id) * 0.01; };
+      list.sort((a, b) => bary(a) - bary(b));
+      list.forEach((id, i) => { pos[id] = { c: lv, i }; });
+      cols.push(list);
+    }
+    const maxN = Math.max(...cols.map(c => c.length));
+    const out = {};
+    cols.forEach((list, c) => list.forEach((id, i) => { out[id] = { x: 40 + c * TT_CX, y: 70 + (i + (maxN - list.length) / 2) * TT_RY }; }));
+    return { pos: out, w: 40 + (cols.length - 1) * TT_CX + TT_W + 40, h: 70 + maxN * TT_RY, cols: cols.length };
+  }
+  function ttState(id) {
+    const techs = me().techs || [], sci = me().res.sci;
+    if (id === 'base') return 'done';
+    if (techs.includes(id)) return 'done';
+    if (!D.canResearch(id, techs)) return 'lock';
+    return sci >= D.TECHS[id].cost ? 'avail' : 'wait';
+  }
+  function ttUnlocks(id) {
+    if (id === 'base') return { b: D.BASE_BUILDINGS, x: [] };
+    const tc = D.TECHS[id], x = (tc.extra || []).slice();
+    for (const [sid, sd] of Object.entries(D.SHIPS)) if (sd.tech === id && !x.some(e => e.includes(sd.n))) x.push(sd.n);
+    for (const [uid, up] of Object.entries(D.UPGRADES)) if (up.tech === id) x.push('Potenziamento nave: ' + up.n);
+    return { b: tc.unlocks, x };
+  }
+  function ttApply() { $('#ttWorld').style.transform = `translate(${TT.x}px,${TT.y}px) scale(${TT.k})`; }
+  function ttFit() {
+    const v = $('#ttView').getBoundingClientRect(), L = ttLayout();
+    if (!v.width) return;
+    TT.k = Math.max(0.35, Math.min(1.1, Math.min(v.width / L.w, (v.height - 30) / L.h)));
+    TT.x = (v.width - L.w * TT.k) / 2; TT.y = Math.max(0, (v.height - L.h * TT.k) / 2);
+    ttApply();
+  }
+  function ttZoom(f, cx, cy) {
+    const v = $('#ttView').getBoundingClientRect();
+    if (cx === undefined) { cx = v.width / 2; cy = v.height / 2; }
+    const nk = Math.max(0.3, Math.min(2.2, TT.k * f));
+    TT.x = cx - (cx - TT.x) * nk / TT.k; TT.y = cy - (cy - TT.y) * nk / TT.k; TT.k = nk;
+    ttApply();
+  }
+  function ttInit() {
+    if (TT.init) return; TT.init = true;
+    const v = $('#ttView');
+    v.addEventListener('wheel', e => { e.preventDefault(); const r = v.getBoundingClientRect(); ttZoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    v.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; TT.drag = { x: e.clientX, y: e.clientY, ox: TT.x, oy: TT.y }; TT.moved = false; v.classList.add('grab'); });
+    addEventListener('pointermove', e => { if (!TT.drag) return; const dx = e.clientX - TT.drag.x, dy = e.clientY - TT.drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) TT.moved = true; TT.x = TT.drag.ox + dx; TT.y = TT.drag.oy + dy; ttApply(); });
+    addEventListener('pointerup', () => { TT.drag = null; v.classList.remove('grab'); });
+    $('#ttIn').onclick = () => ttZoom(1.2); $('#ttOut').onclick = () => ttZoom(1 / 1.2); $('#ttFit').onclick = ttFit;
+    $('#ttWorld').addEventListener('click', e => { if (TT.moved) return; const n = e.target.closest('[data-tt]'); if (n) { TT.sel = n.dataset.tt; renderResearch(); } });
+  }
   function renderResearch() {
-    const techs = me().techs || [], sci = me().res.sci, col = myFac().color;
-    $('#baseList').innerHTML = 'Edifici di base, sempre disponibili: ' + D.BASE_BUILDINGS.map(b => esc(D.BUILD[b].n)).join(', ') + `. Scienza disponibile: <b>${Math.floor(sci)}</b>.`;
-    const ids = Object.keys(D.TECHS);
-    const levels = [1, 2, 3];
-    $('#techTree').innerHTML = levels.map(lv => `<div class="tcol"><h3>Livello ${lv}${lv === 1 ? ' · fondamenta' : lv === 2 ? ' · specializzazione' : ' · tecnologie avanzate'}</h3>${ids.filter(id => D.techLevel(id) === lv).map(id => {
-      const tc = D.TECHS[id], done = techs.includes(id), can = D.canResearch(id, techs);
-      const reqTxt = tc.req.length ? 'Richiede: ' + tc.req.map(r => (techs.includes(r) ? '✓ ' : '') + D.TECHS[r].n).join(', ') : 'Nessun requisito';
-      return `<div class="tech ${done ? 'done' : can ? '' : 'lock'}"><div class="th"><b>${esc(tc.n)}</b><small>${done ? 'Completata' : tc.cost + ' scienza'}</small></div><p>${esc(tc.d)}</p>
-        <div class="un">${tc.unlocks.map(b => `<span><img src="${G.buildingURL(b, col)}" alt="">${esc(D.BUILD[b].n)}</span>`).join('')}</div>
-        <div class="req">${esc(reqTxt)}</div>
-        ${done ? '' : `<div class="actions"><button class="small ${can && sci >= tc.cost ? 'primary' : ''}" data-tech="${id}" ${can && sci >= tc.cost && myTurn() ? '' : 'disabled'}>${can ? (sci >= tc.cost ? 'Avvia la ricerca' : 'Scienza insufficiente') : 'Bloccata'}</button></div>`}</div>`;
-    }).join('')}</div>`).join('');
-    document.querySelectorAll('[data-tech]').forEach(b => b.onclick = () => act('research', { tech: b.dataset.tech }));
+    ttInit();
+    const techs = me().techs || [], sci = Math.floor(me().res.sci), col = myFac().color;
+    $('#ttSci').innerHTML = `${resIcon('sci')}<b>${sci}</b> scienza disponibile · ${techs.length}/${Object.keys(D.TECHS).length} ricerche`;
+    const L = ttLayout(), P = L.pos;
+    const edges = [];
+    const edge = (a, b, cls) => { const x1 = P[a].x + TT_W, y1 = P[a].y + TT_H / 2, x2 = P[b].x, y2 = P[b].y + TT_H / 2, m = (x1 + x2) / 2; edges.push(`<path class="${cls}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}"/>`); };
+    for (const [id, tc] of Object.entries(D.TECHS)) {
+      const st = ttState(id);
+      const reqs = tc.req.length ? tc.req : ['base'];
+      for (const r of reqs) { const rd = r === 'base' || techs.includes(r); edge(r, id, st === 'done' ? 'done' : rd ? (st === 'lock' ? 'part' : 'avail') : 'lock'); }
+    }
+    const heads = TT_COL.slice(0, L.cols).map((t, c) => `<div class="tthd" style="left:${40 + c * TT_CX}px;width:${TT_W}px">${esc(t)}</div>`).join('');
+    const node = id => {
+      const st = ttState(id), u = ttUnlocks(id), tc = D.TECHS[id];
+      const name = id === 'base' ? 'Edifici di base' : tc.n;
+      const icon = u.b.length ? `<img src="${G.buildingURL(u.b[0], col)}" alt="">` : `<span class="tti">${IC(id === 'iperspazio' ? 'warp' : 'up')}</span>`;
+      const chip = id === 'base' ? '<span class="ttc d">sempre</span>' : st === 'done' ? `<span class="ttc d">${IC('check')}fatta</span>` : `<span class="ttc ${st === 'avail' ? 'a' : st === 'wait' ? 'w' : 'l'}">${resIcon('sci')}${tc.cost}</span>`;
+      const thumbs = u.b.slice(0, 6).map(b => `<img title="${esc(D.BUILD[b].n)}" src="${G.buildingURL(b, col)}" alt="">`).join('') + u.x.slice(0, 2).map(x => `<span class="ttx">${esc(x.length > 28 ? x.slice(0, 26) + '…' : x)}</span>`).join('');
+      const foot = id === 'base' ? `${u.b.length} edifici` : st === 'done' ? 'Completata' : st === 'avail' ? 'Pronta da ricercare' : st === 'wait' ? `Mancano ${tc.cost - sci} scienza` : 'Richiede: ' + tc.req.filter(r => !techs.includes(r)).map(r => D.TECHS[r].n).join(', ');
+      return `<button class="ttn ${st} ${TT.sel === id ? 'sel' : ''} ${id === 'iperspazio' ? 'ult' : ''}" data-tt="${id}" style="left:${P[id].x}px;top:${P[id].y}px;width:${TT_W}px;height:${TT_H}px">
+        <div class="ttnh">${icon}<b>${esc(name)}</b>${chip}</div><div class="ttnu">${thumbs}</div><small>${esc(foot)}</small></button>`;
+    };
+    $('#ttWorld').style.width = L.w + 'px'; $('#ttWorld').style.height = L.h + 'px';
+    $('#ttWorld').innerHTML = `<svg class="tte" width="${L.w}" height="${L.h}">${edges.join('')}</svg>${heads}${['base', ...Object.keys(D.TECHS)].map(node).join('')}`;
+    if (!TT.fitted) { requestAnimationFrame(() => { ttFit(); }); TT.fitted = true; } else ttApply();
+    // pannello laterale
+    const id = TT.sel || Object.keys(D.TECHS).find(t => ttState(t) === 'avail') || 'base';
+    const st = ttState(id), u = ttUnlocks(id);
+    let side;
+    if (id === 'base') side = `<p class="tk">Sempre disponibili</p><h3>Edifici di base</h3><p class="bd">Si possono costruire fin dal primo turno, senza ricerche.</p>`;
+    else {
+      const tc = D.TECHS[id];
+      const leads = Object.keys(D.TECHS).filter(t => D.TECHS[t].req.includes(id));
+      side = `<p class="tk">Ricerca di livello ${D.techLevel(id)}</p><h3>${esc(tc.n)}</h3><span class="ttc big ${st === 'done' ? 'd' : st === 'avail' ? 'a' : st === 'wait' ? 'w' : 'l'}">${st === 'done' ? 'Completata' : st === 'avail' ? 'Disponibile' : st === 'wait' ? 'Serve più scienza' : 'Bloccata'}</span>
+        <p class="bd">${esc(tc.d)}</p>
+        <div class="tts-row"><label>Costo</label><span>${resIcon('sci')} <b>${tc.cost}</b> scienza · ne hai ${sci}</span></div>
+        <div class="tts-row"><label>Richiede</label><span>${tc.req.length ? tc.req.map(r => `<a href="#" data-ttgo="${r}" class="${techs.includes(r) ? 'okc' : 'noc'}">${techs.includes(r) ? '✓ ' : ''}${esc(D.TECHS[r].n)}</a>`).join(', ') : 'Nessun requisito'}</span></div>
+        ${leads.length ? `<div class="tts-row"><label>Apre la strada a</label><span>${leads.map(r => `<a href="#" data-ttgo="${r}">${esc(D.TECHS[r].n)}</a>`).join(', ')}</span></div>` : ''}`;
+      if (st !== 'done') side += `<div class="tts-act"><button class="${st === 'avail' ? 'primary' : ''}" data-tech="${id}" ${st === 'avail' && myTurn() ? '' : 'disabled'}>${IC('research')}<span>${st === 'avail' ? 'Avvia la ricerca' : st === 'wait' ? `Mancano ${tc.cost - sci} scienza` : 'Completa prima i requisiti'}</span></button>${st === 'avail' && !myTurn() ? '<small class="noc">Non è il tuo turno.</small>' : ''}</div>`;
+    }
+    side += `<h4>Sblocca</h4>${u.b.map(b => `<div class="ttsb"><img src="${G.buildingURL(b, col)}" alt=""><div><b>${esc(D.BUILD[b].n)}</b><small>${esc(D.BUILD[b].d || '')}</small></div></div>`).join('')}${u.x.map(x => `<div class="ttsb x"><span class="tti">${IC('up')}</span><div><b>${esc(x)}</b></div></div>`).join('')}`;
+    $('#ttSide').innerHTML = side;
+    $('#ttSide').querySelectorAll('[data-ttgo]').forEach(a => a.onclick = e => { e.preventDefault(); TT.sel = a.dataset.ttgo; renderResearch(); });
+    $('#ttSide').querySelectorAll('[data-tech]').forEach(b => b.onclick = () => act('research', { tech: b.dataset.tech }));
   }
 
   function renderMarket() {
@@ -1391,6 +1526,9 @@
   }
   function eventHTML(ev) {
     if (ev.type === 'combat') return combatHTML(ev);
+    if (ev.sup) return `<header class="ev-head win reveal supev"><span class="ev-ic">${G.icon(ev.sup === 'nuke' ? 'nuke' : 'moon')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}</h2></div></header>
+      <div class="supfx ${ev.sup}"><img src="${G.shipURL({ type: ev.ship || 'star' }, myFac().color)}" alt=""><div class="supbeam"></div><div class="supboom"></div></div>
+      ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${lootHTML(ev)}`;
     return `<header class="ev-head win reveal"><span class="ev-ic">${G.icon(ev.loot.specials.length && !Object.keys(ev.loot.res).length ? 'star' : 'salvage')}</span><div><small>Turno ${ev.turn}${ev.src ? ' · ' + esc(ev.src) : ''}</small><h2>${esc(ev.title)}</h2></div></header>
       ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       ${lootHTML(ev) || '<p class="hint">Niente di utile questa volta.</p>'}`;
@@ -1482,10 +1620,12 @@
   const fxChip = (icon, txt, sub) => `<span class="rchip fx">${IC(icon)}<b>${esc(txt)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
 
   // effetti reali di un edificio su una certa zona di una certa colonia, con il perché dei numeri
-  function bEffects(bid, terr, o) {
+  function bEffects(bid, terr, o, lv) {
     const b = D.BUILD[bid], fac = myFac(), out = { prod: [], use: [], fx: [], tips: [] };
+    lv = lv || 1; const lm = D.LV_MULT[lv];
     for (const k in b.prod || {}) {
-      let v = b.prod[k]; const why = [];
+      let v = b.prod[k] * lm; const why = [];
+      if (lv > 1) why.push({ t: `×${fmtN(lm)} livello ${ROMAN[lv]}`, c: 'good' });
       if (b.bonus && b.bonus === terr) { v *= 2; why.push({ t: '×2 ' + D.TERR[terr].n.toLowerCase(), c: 'good' }); }
       if (b.r && k === b.r) {
         const m = R.richMult(o.rich[b.r]);
@@ -1500,15 +1640,16 @@
       out.prod.push({ k, v, why });
     }
     for (const k in b.use || {}) out.use.push({ k, v: -b.use[k] });
-    if (b.up) out.use.push({ k: 'en', v: -b.up, label: 'Energia (manutenzione)' });
-    if (b.store) out.fx.push(['store', `+${b.store} capacità`, 'per ogni risorsa immagazzinabile']);
-    if (b.def) out.fx.push(['def', `+${Math.round(b.def * D.mod(fac, 'def'))} difesa`, `e +${Math.round(b.def * D.mod(fac, 'def'))} integrità massima`]);
-    if (b.vis) out.fx.push(['eye', `+${b.vis} raggio visivo`, 'vedi più lontano nella galassia']);
+    if (b.up) out.use.push({ k: 'en', v: -Math.round(b.up * D.LV_UP[lv]), label: 'Energia (manutenzione)' });
+    if (b.store) out.fx.push(['store', `+${Math.round(b.store * lm)} capacità`, 'per ogni risorsa immagazzinabile']);
+    if (b.def) out.fx.push(['def', `+${Math.round(Math.round(b.def * lm) * D.mod(fac, 'def'))} difesa`, `e +${Math.round(Math.round(b.def * lm) * D.mod(fac, 'def'))} integrità massima`]);
+    if (b.vis) out.fx.push(['eye', `+${Math.round(b.vis * (lv > 1 ? 1 + (lv - 1) / 3 : 1))} raggio visivo`, 'vedi più lontano nella galassia']);
     if (b.hand) out.fx.push(['info', `+${b.hand} carta in mano`, 'massimo +2 in totale']);
     if (b.cp) out.fx.push(['next', `+${b.cp} Punto Comando`, 'un\'azione in più ogni turno']);
     if (bid === 'factory' || bid === 'assembly') out.fx.push(['build', '+1 cantiere', 'un ordine e un lavoro in più per turno (max 4)']);
     if (bid === 'factory') out.fx.push(['fleet', '−10% costo navi', 'per fabbrica, fino a −30%']);
-    if (bid === 'port') out.fx.push(['fleet', 'Costruisci navi qui', 'e ripara e potenzia le navi in orbita']);
+    if (bid === 'port') out.fx.push(['fleet', 'Costruisci navi qui', lv >= 3 ? 'livello III: tutte le navi, anche corazzate e super navi' : lv === 2 ? 'livello II: caccia, fregate, bombardieri e navi civili e industriali' : 'livello I: navi di base · ripara e potenzia le navi in orbita']);
+    if (bid === 'qlab' || bid === 'alab') out.fx.push(['research', 'Super nave', 'serve, con laboratorio e spazioporto di livello III, per il Distruttore Iperstellare']);
     if (bid === 'xeno') out.fx.push(['alien', 'Danni alieni dimezzati', 'su questa colonia']);
     if (bid === 'cryo') out.fx.push(['food', 'Conserva il cibo', '']);
     if (b.bonus && b.bonus !== terr) out.tips.push(`Su ${D.TERR[b.bonus].n.toLowerCase()} renderebbe il doppio.`);
@@ -1516,6 +1657,13 @@
     return out;
   }
 
+  // statistiche di una colonia, contando le navi cantiere in orbita
+  function colSt(o) {
+    const h = Object.values(V.hexes).find(x => x.obj === o);
+    const n = h ? V.units.filter(u => u.s === o.owner && u.q === h.q && u.r === h.r && D.SHIPS[u.type] && D.SHIPS[u.type].yard).length : 0;
+    return R.colonyStats(o, myFac(), { slots: Math.min(1, n) });
+  }
+  const ROMAN = ['', 'I', 'II', 'III'];
   function surfOrders(o, st) {
     const used = o.col.ord && o.col.ord.t === V.turn ? o.col.ord.n : 0;
     return Math.max(0, st.slots - used);
@@ -1525,7 +1673,7 @@
     const h = V.hexes[ui.surf];
     if (!h || !h.obj || h.obj.owner !== V.you || !h.obj.tiles) { closeSurface(); return; }
     const o = h.obj, pt = D.PTYPES[o.ptype];
-    const st = R.colonyStats(o, myFac()), p = me();
+    const st = colSt(o), p = me();
     $('#surfTitle').textContent = o.name;
     $('#surfSub').innerHTML = [
       [o.kind === 'moon' ? 'orbit' : 'planet', `${o.kind === 'moon' ? 'Satellite' : 'Pianeta'} ${pt.n.toLowerCase()}`],
@@ -1573,14 +1721,21 @@
       if (t.rev) {
         G.drawTerrain(sctx, x, y, s - 1.5, t.t, o.seed + i * 97, o.ptype);
         if (t.b) G.drawBuilding(sctx, t.b, x, y + s * 0.08, s * 0.95, col);
+        if (t.b && (t.lv || 1) > 1) {
+          const lx = x + s * 0.42, ly = y - s * 0.5, lr = Math.max(8, s * 0.17);
+          sctx.fillStyle = t.lv >= 3 ? '#ffc23d' : '#7ff0ff'; sctx.beginPath(); sctx.arc(lx, ly, lr, 0, TAU); sctx.fill();
+          sctx.strokeStyle = '#05080f'; sctx.lineWidth = 2; sctx.stroke();
+          sctx.fillStyle = '#05080f'; sctx.font = `700 ${Math.round(lr * 1.05)}px "Chakra Petch", sans-serif`; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+          sctx.fillText(ROMAN[t.lv], lx, ly + 0.5); sctx.textBaseline = 'alphabetic';
+        }
         if (t.c) {
-          sctx.globalAlpha = 0.45; G.drawBuilding(sctx, t.c.b, x, y + s * 0.08, s * 0.95, col); sctx.globalAlpha = 1;
+          if (!t.c.lv) { sctx.globalAlpha = 0.45; G.drawBuilding(sctx, t.c.b, x, y + s * 0.08, s * 0.95, col); sctx.globalAlpha = 1; }
           sctx.strokeStyle = '#ffc23d'; sctx.lineWidth = 1.5; sctx.setLineDash([4, 3]);
           G.hexPath(sctx, x, y, s - 6); sctx.stroke(); sctx.setLineDash([]);
-          const active = buildQueueC(o).slice(0, R.colonyStats(o, myFac()).slots).includes(t);
+          const active = buildQueueC(o).slice(0, colSt(o).slots).includes(t);
           sctx.fillStyle = 'rgba(5,8,15,.8)'; sctx.beginPath(); sctx.roundRect(x - s * 0.42, y + s * 0.38, s * 0.84, s * 0.3, 5); sctx.fill();
           sctx.fillStyle = '#ffc23d'; sctx.font = `600 ${Math.max(10, Math.round(s * 0.17))}px "Chakra Petch", sans-serif`; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
-          sctx.fillText(active ? `${t.c.left} turn${t.c.left === 1 ? 'o' : 'i'}` : 'in coda', x, y + s * 0.53); sctx.textBaseline = 'alphabetic';
+          sctx.fillText((t.c.lv ? `→${ROMAN[t.c.lv]} · ` : '') + (active ? `${t.c.left} turn${t.c.left === 1 ? 'o' : 'i'}` : 'in coda'), x, y + s * 0.53); sctx.textBaseline = 'alphabetic';
         }
       } else {
         const near = o.tiles.some(x2 => x2.rev && dist(x2, t) === 1);
@@ -1611,7 +1766,8 @@
   // scheda completa di un edificio: cosa dà, cosa consuma, quanto costa, cosa serve
   function bCard(bid, t, o, mode, ctx) {
     const b = D.BUILD[bid], col = myFac().color, p = me();
-    const ef = bEffects(bid, t.t, o);
+    const lv = mode === 'built' || (mode === 'cons' && t.c && t.c.lv) ? (t.lv || 1) : 1;
+    const ef = bEffects(bid, t.t, o, lv);
     const time = D.buildTime(bid);
     const ideal = (b.bonus && b.bonus === t.t) || (b.on && b.on.includes(t.t));
     const tech = D.techFor(bid), unlocked = D.isUnlocked(bid, p.techs || []);
@@ -1620,7 +1776,7 @@
     else if (b.bonus && b.bonus === t.t) badge = `<span class="bbadge good">${IC('check')}Resa doppia qui</span>`;
     else if (b.on && b.on.includes(t.t)) badge = `<span class="bbadge good">${IC('check')}Adatto a questa zona</span>`;
     let html = `<article class="bc ${mode} ${mode === 'opt' && !unlocked ? 'locked' : ''} ${ideal ? 'ideal' : ''}">
-      <header><img src="${G.buildingURL(bid, col)}" alt=""><div><h4>${esc(b.n)}</h4><p class="bk">${esc(b.cat)}${mode === 'opt' ? ` · ${IC('hourglass')} ${time} turn${time === 1 ? 'o' : 'i'} di lavoro` : ''}</p></div>${badge}</header>
+      <header><img src="${G.buildingURL(bid, col)}" alt=""><div><h4>${esc(b.n)}${lv > 1 || (mode === 'built' && b.lv) ? ` <span class="lvb l${lv}">liv. ${ROMAN[lv]}</span>` : ''}</h4><p class="bk">${esc(b.cat)}${mode === 'opt' ? ` · ${IC('hourglass')} ${time} turn${time === 1 ? 'o' : 'i'} di lavoro` : ''}</p></div>${badge}</header>
       <p class="bd">${esc(b.d || '')}</p><div class="bfx">`;
     if (ef.prod.length) html += `<div class="bfg"><label>${mode === 'built' ? 'Produce qui' : 'Produrrebbe qui'} ogni turno</label><div class="rchips">${ef.prod.map(x => rchipH(x.k, x.v, null, x.why)).join('')}</div></div>`;
     if (ef.use.length) html += `<div class="bfg"><label>Consuma ogni turno</label><div class="rchips">${ef.use.map(x => rchipH(x.k, x.v, x.label)).join('')}</div></div>`;
@@ -1660,6 +1816,39 @@
     return html + '</article>';
   }
 
+  // potenziamento di un edificio al livello successivo
+  function levelCard(t, o, st, ordLeft) {
+    const b = D.BUILD[t.b], p = me(), lv = t.lv || 1;
+    if (!b.lv) return '';
+    if (lv >= D.MAX_LV) return `<div class="lvcard max"><div class="lvh">${IC('check')}<b>Livello massimo raggiunto</b><span class="lvb l3">liv. III</span></div><p class="hint">Questo edificio rende ${fmtN(D.LV_MULT[3])} volte il livello I.</p></div>`;
+    const nl = lv + 1, cost = R.upgradeCost(t.b, nl, p), keys = Object.keys(cost);
+    const cur = bEffects(t.b, t.t, o, lv), nxt = bEffects(t.b, t.t, o, nl);
+    const gains = nxt.prod.map(x => { const c = cur.prod.find(y => y.k === x.k); return { k: x.k, v: x.v - (c ? c.v : 0) }; }).filter(x => Math.round(x.v * 10));
+    const upd = Math.round((b.up || 0) * D.LV_UP[nl]) - Math.round((b.up || 0) * D.LV_UP[lv]);
+    const extra = [];
+    if (b.store) extra.push(`+${Math.round(b.store * D.LV_MULT[nl]) - Math.round(b.store * D.LV_MULT[lv])} capacità`);
+    if (b.def) extra.push(`+${Math.round(b.def * D.LV_MULT[nl]) - Math.round(b.def * D.LV_MULT[lv])} difesa`);
+    if (t.b === 'port') extra.push(nl === 2 ? 'sblocca caccia, fregate, bombardieri, navi civili e industriali' : 'sblocca cacciatorpediniere, corazzate, Sfera Nera, Arca e Nave cantiere');
+    if (t.b === 'lab' && nl === 3) extra.push('requisito del Distruttore Iperstellare');
+    const techOk = D.canLevel(t.b, nl, p.techs || []);
+    const time = D.upgradeTime(t.b, nl);
+    const missing = keys.filter(k => (p.res[k] || 0) < cost[k]);
+    let reason = '', dis = true;
+    if (!techOk) reason = `Il livello III richiede la ricerca «${D.TECHS[D.LV3_TECH].n}».`;
+    else if (t.c) reason = 'Già in lavorazione.';
+    else if (!myTurn()) reason = 'Non è il tuo turno.';
+    else if (ordLeft <= 0) reason = 'Hai già usato tutti gli ordini di questa colonia per questo turno.';
+    else if (st.queue >= D.MAX_QUEUE) reason = `La coda accetta al massimo ${D.MAX_QUEUE} lavori.`;
+    else if (missing.length) reason = 'Risorse insufficienti: ' + missing.map(k => `mancano ${cost[k] - Math.floor(p.res[k] || 0)} ${D.RES_NAME[k].toLowerCase()}`).join(', ') + '.';
+    else { dis = false; reason = `L'edificio continua a produrre durante i lavori · ${time} turn${time === 1 ? 'o' : 'i'}.`; }
+    return `<div class="lvcard"><div class="lvh">${IC('up')}<b>Potenzia al livello ${ROMAN[nl]}</b><span class="lvsteps">${[1, 2, 3].map(i => `<i class="${i <= lv ? 'on' : i === nl ? 'nx' : ''}">${ROMAN[i]}</i>`).join('')}</span></div>
+      <div class="bfg"><label>Guadagno ogni turno</label><div class="rchips">${gains.map(x => rchipH(x.k, x.v)).join('')}${upd ? rchipH('en', -upd, 'Manutenzione') : ''}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}${!gains.length && !extra.length ? '<span class="rchip zero"><b>—</b></span>' : ''}</div></div>
+      <div class="brow"><label>Costo</label><div class="rchips">${keys.map(k => { const have = Math.floor(p.res[k] || 0), miss = cost[k] - have; return `<span class="costchip ${miss > 0 ? 'miss' : ''}">${resIcon(k)}<b>${cost[k]}</b><small>${esc(D.RES_NAME[k])} · ${miss > 0 ? `mancano ${miss}` : `hai ${have}`}</small></span>`; }).join('')}</div></div>
+      <div class="brow"><label>Tempo</label><span>${IC('hourglass')} ${time} turn${time === 1 ? 'o' : 'i'} · occupa un cantiere</span></div>
+      ${nl === 3 ? `<div class="brow"><label>Ricerca</label><span class="${techOk ? 'okc' : 'noc'}">${techOk ? IC('check') + ' ' : ''}«${esc(D.TECHS[D.LV3_TECH].n)}»${techOk ? ' completata' : ` · ${D.TECHS[D.LV3_TECH].cost} scienza`}</span></div>` : ''}
+      <footer><button class="${dis ? '' : 'primary'}" data-s="${!techOk ? 'research' : 'levelup'}" ${dis && techOk ? 'disabled' : ''}>${IC(techOk ? 'up' : 'research')}<span>${techOk ? `Potenzia a livello ${ROMAN[nl]}` : 'Vai alla ricerca'}</span></button><small class="${dis ? 'noc' : ''}">${esc(reason)}</small></footer></div>`;
+  }
+
   function terrCard(t, o, opts) {
     const terr = D.TERR[t.t], p = me();
     const boosted = Object.keys(D.BUILD).filter(b => D.BUILD[b].bonus === t.t && D.canBuildOn(b, t.t, o.ptype));
@@ -1679,13 +1868,13 @@
     const el = $('#surfPanel');
     const h = V.hexes[ui.surf], o = h.obj;
     const t = ui.surfTile !== null ? o.tiles[ui.surfTile] : null;
-    const col = myFac().color, st = R.colonyStats(o, myFac()), ordLeft = surfOrders(o, st);
+    const col = myFac().color, st = colSt(o), ordLeft = surfOrders(o, st);
     const queueHTML = () => {
       const q = buildQueueC(o);
       if (!q.length) return `<p class="hint big">Nessun edificio in costruzione. Clicca una zona libera per dare un ordine.</p>`;
       return q.map((x, i) => {
         const on = i < st.slots, pct = on ? Math.round((x.c.tot - x.c.left) / x.c.tot * 100) : 0;
-        return `<div class="qrow ${on ? '' : 'wait'}"><img src="${G.buildingURL(x.c.b, col)}" alt=""><div><b>${esc(D.BUILD[x.c.b].n)}</b><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span><small>${on ? (x.c.left === 1 ? 'Pronto al tuo prossimo turno' : `Mancano ${x.c.left} turni su ${x.c.tot}`) : 'In coda: aspetta un cantiere libero'}</small></div></div>`;
+        return `<div class="qrow ${on ? '' : 'wait'}"><img src="${G.buildingURL(x.c.b, col)}" alt=""><div><b>${esc(D.BUILD[x.c.b].n)}${x.c.lv ? ` <span class="lvb l${x.c.lv}">→ liv. ${ROMAN[x.c.lv]}</span>` : ''}</b><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span><small>${on ? (x.c.left === 1 ? 'Pronto al tuo prossimo turno' : `Mancano ${x.c.left} turni su ${x.c.tot}`) : 'In coda: aspetta un cantiere libero'}</small></div></div>`;
       }).join('');
     };
     let html = '';
@@ -1694,11 +1883,12 @@
       o.tiles.forEach(x => { if (x.b) (groups[x.b] = groups[x.b] || []).push(x); });
       const rows = Object.keys(groups).map(bid => {
         const tot = {};
-        for (const x of groups[bid]) { const ef = bEffects(bid, x.t, o); for (const e of [...ef.prod, ...ef.use]) tot[e.k] = (tot[e.k] || 0) + e.v; }
+        for (const x of groups[bid]) { const ef = bEffects(bid, x.t, o, x.lv || 1); for (const e of [...ef.prod, ...ef.use]) tot[e.k] = (tot[e.k] || 0) + e.v; }
         const b = D.BUILD[bid], extra = [];
-        if (b.store) extra.push(`+${b.store * groups[bid].length} capacità`);
-        if (b.def) extra.push(`+${Math.round(b.def * groups[bid].length * D.mod(myFac(), 'def'))} difesa`);
-        return `<div class="prow"><img src="${G.buildingURL(bid, col)}" alt=""><div><b>${esc(b.n)} <span class="cnt">×${groups[bid].length}</span></b><div class="rchips sm">${Object.keys(tot).filter(k => Math.round(tot[k] * 10)).map(k => rchipH(k, tot[k])).join('')}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}</div></div></div>`;
+        if (b.store) extra.push(`+${groups[bid].reduce((n, x) => n + Math.round(b.store * D.LV_MULT[x.lv || 1]), 0)} capacità`);
+        if (b.def) extra.push(`+${Math.round(groups[bid].reduce((n, x) => n + Math.round(b.def * D.LV_MULT[x.lv || 1]), 0) * D.mod(myFac(), 'def'))} difesa`);
+        const lvs = groups[bid].map(x => x.lv || 1).filter(l => l > 1);
+        return `<div class="prow"><img src="${G.buildingURL(bid, col)}" alt=""><div><b>${esc(b.n)} <span class="cnt">×${groups[bid].length}</span>${lvs.length ? ` <span class="lvb l${Math.max(...lvs)}">liv. ${lvs.map(l => ROMAN[l]).join(' ')}</span>` : ''}</b><div class="rchips sm">${Object.keys(tot).filter(k => Math.round(tot[k] * 10)).map(k => rchipH(k, tot[k])).join('')}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}</div></div></div>`;
       }).join('');
       const terrs = {};
       o.tiles.forEach(x => { if (x.rev) { const r = terrs[x.t] = terrs[x.t] || { n: 0, free: 0 }; r.n++; if (!x.b && !x.c && Object.keys(D.BUILD).some(b => D.canBuildOn(b, x.t, o.ptype))) r.free++; } });
@@ -1721,12 +1911,13 @@
         ${near ? `<div class="bigact"><button class="primary" data-s="explore" ${reason ? 'disabled' : ''}>${IC('zones')}<span>Invia una spedizione</span></button>${reason ? `<small class="noc">${esc(reason)}</small>` : ''}</div>` : ''}`;
     } else if (t.c) {
       const active = buildQueueC(o).slice(0, st.slots).includes(t), pct = active ? Math.round((t.c.tot - t.c.left) / t.c.tot * 100) : 0;
-      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)}</p><div class="cprog"><label>${IC('hourglass')} ${active ? (t.c.left === 1 ? 'Pronto al tuo prossimo turno' : `In costruzione: mancano ${t.c.left} turni su ${t.c.tot}`) : `In coda: partirà quando si libera un cantiere (questa colonia ne ha ${st.slots})`}</label><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span></div>
-        ${bCard(t.c.b, t, o, 'cons')}
-        <div class="bigact"><button class="danger" data-s="demolish" ${myTurn() ? '' : 'disabled'}>${IC('x')}<span>Annulla la costruzione</span></button><small>Rimborso completo delle risorse.</small></div>`;
+      const up = !!t.c.lv;
+      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)}${up ? ` · potenziamento al livello ${ROMAN[t.c.lv]}` : ''}</p><div class="cprog"><label>${IC('hourglass')} ${active ? (t.c.left === 1 ? 'Pronto al tuo prossimo turno' : `${up ? 'Potenziamento' : 'In costruzione'}: mancano ${t.c.left} turni su ${t.c.tot}`) : `In coda: partirà quando si libera un cantiere (questa colonia ne ha ${st.slots})`}</label><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span></div>
+        ${bCard(t.c.b, t, o, up ? 'built' : 'cons')}
+        <div class="bigact"><button class="danger" data-s="demolish" ${myTurn() ? '' : 'disabled'}>${IC('x')}<span>${up ? 'Annulla il potenziamento' : 'Annulla la costruzione'}</span></button><small>Rimborso completo delle risorse.${up ? ' L\'edificio resta al livello attuale.' : ''}</small></div>`;
     } else if (t.b) {
       const b = D.BUILD[t.b];
-      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)} · edificio attivo</p>${bCard(t.b, t, o, 'built')}
+      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)} · edificio attivo</p>${bCard(t.b, t, o, 'built')}${levelCard(t, o, st, ordLeft)}
         ${t.b !== 'hq' ? `<div class="bigact"><button class="danger" data-s="demolish" ${myTurn() ? '' : 'disabled'}>${IC('x')}<span>Demolisci</span></button><small>Recuperi ${Math.floor((b.cost.met || 0) / 2)} metalli e liberi la zona.</small></div>` : '<p class="hint big">Il modulo di comando non si può demolire.</p>'}`;
     } else {
       const techs = me().techs || [];
@@ -1753,6 +1944,7 @@
       if (a === 'explore') act('explore', { hex: ui.surf, tile: ui.surfTile });
       if (a === 'build') act('build', { hex: ui.surf, tile: ui.surfTile, b: b.dataset.b });
       if (a === 'demolish') act('demolish', { hex: ui.surf, tile: ui.surfTile });
+      if (a === 'levelup') act('levelup', { hex: ui.surf, tile: ui.surfTile });
       if (a === 'research') openResearch();
     });
   }

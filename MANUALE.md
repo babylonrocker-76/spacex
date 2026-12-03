@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 2.5** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 2.6** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.5. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.6. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -174,6 +174,8 @@ La nebbia di guerra nasconde ciò che le tue navi e colonie non vedono. Antenne,
 | **Incrociatore** | 12 | 4 | 2 | 3 | 2 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
 | **Cargo minerario** | 6 | 0 | 1 | 3 | 2 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
 
+Queste sono le navi dello spazioporto di livello I. Con lo spazioporto di livello II e III si sbloccano altre 13 navi da guerra, civili e industriali e la super nave: sono descritte nel capitolo 16.
+
 I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che possiedi (fino a −30%).
 
 - **Muovere:** clicca una tua nave, poi uno degli esagoni evidenziati. I puntini sotto la nave sono i passi di movimento rimasti.
@@ -273,98 +275,126 @@ Edifici disponibili dall'inizio: Campo solare, Miniera, Estrattore di ghiaccio, 
 
 #### Energia
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Campo solare** | 6 Crediti, 10 Metalli | 4 Energia | — | — | 1 | base | — |
-| **Centrale geotermica** | 12 Crediti, 20 Metalli | 6 Energia | — | — | 2 | Ingegneria geotermica | ×2 su Sorgente termica; solo su Sorgente termica, Colata lavica |
-| **Reattore a fusione** | 30 Crediti, 52 Metalli, 10 Terre rare | 16 Energia | — | — | 4 | Fusione nucleare | anche sui giganti gassosi |
-| **Collettore di gas** | 18 Crediti, 26 Metalli | 9 Energia, 1 Terre rare | — | — | 3 | Estrazione atmosferica | solo giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Campo solare** | 6 Crediti, 10 Metalli | 4 Energia | — | — | 1 | base | — | — |
+| **Centrale geotermica** | 12 Crediti, 20 Metalli | 6 Energia | — | — | 2 | Ingegneria geotermica | I–III | ×2 su Sorgente termica; solo su Sorgente termica, Colata lavica |
+| **Reattore a fusione** | 30 Crediti, 52 Metalli, 10 Terre rare | 16 Energia | — | — | 4 | Fusione nucleare | I–III | anche sui giganti gassosi |
+| **Collettore di gas** | 18 Crediti, 26 Metalli | 9 Energia, 1 Terre rare | — | — | 3 | Estrazione atmosferica | I–III | solo giganti gassosi |
 
 #### Estrazione
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Miniera** | 7 Crediti, 6 Metalli | 3 Metalli | — | 1 | 1 | base | ×2 su Montagne; dipende dal sottosuolo |
-| **Trivella profonda** | 21 Crediti, 32 Metalli | 6 Metalli, 1 Terre rare | — | 3 | 2 | Industria pesante | dipende dal sottosuolo |
-| **Estrattore di ghiaccio** | 7 Crediti, 10 Metalli | 3 Acqua | — | 1 | 1 | base | ×2 su Ghiacciaio; dipende dal sottosuolo |
-| **Piattaforma di dissalazione** | 12 Crediti, 16 Metalli | 6 Acqua | — | 2 | 2 | Ingegneria geotermica | solo su Oceano; dipende dal sottosuolo |
-| **Raffineria di terre rare** | 18 Crediti, 26 Metalli | 2 Terre rare | — | 3 | 3 | Metallurgia delle terre rare | ×2 su Giacimento di cristalli; dipende dal sottosuolo |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Miniera** | 7 Crediti, 6 Metalli | 3 Metalli | — | 1 | 1 | base | — | ×2 su Montagne; dipende dal sottosuolo |
+| **Trivella profonda** | 21 Crediti, 32 Metalli | 6 Metalli, 1 Terre rare | — | 3 | 2 | Industria pesante | I–III | dipende dal sottosuolo |
+| **Estrattore di ghiaccio** | 7 Crediti, 10 Metalli | 3 Acqua | — | 1 | 1 | base | — | ×2 su Ghiacciaio; dipende dal sottosuolo |
+| **Piattaforma di dissalazione** | 12 Crediti, 16 Metalli | 6 Acqua | — | 2 | 2 | Ingegneria geotermica | — | solo su Oceano; dipende dal sottosuolo |
+| **Raffineria di terre rare** | 18 Crediti, 26 Metalli | 2 Terre rare | — | 3 | 3 | Metallurgia delle terre rare | I–III | ×2 su Giacimento di cristalli; dipende dal sottosuolo |
 
 #### Cibo
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Serra idroponica** | 7 Crediti, 10 Metalli | 3 Cibo | 1 Acqua | 1 | 1 | base | anche sui giganti gassosi; dipende dal sottosuolo |
-| **Biodomo agricolo** | 11 Crediti, 13 Metalli | 4 Cibo | 1 Acqua | 1 | 2 | Agronomia spaziale | ×2 su Terreno fertile; dipende dal sottosuolo |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Serra idroponica** | 7 Crediti, 10 Metalli | 3 Cibo | 1 Acqua | 1 | 1 | base | — | anche sui giganti gassosi; dipende dal sottosuolo |
+| **Biodomo agricolo** | 11 Crediti, 13 Metalli | 4 Cibo | 1 Acqua | 1 | 2 | Agronomia spaziale | I–III | ×2 su Terreno fertile; dipende dal sottosuolo |
 
 #### Stoccaggio
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Magazzino** | 6 Crediti, 13 Metalli | — | — | — | 1 | base | stoccaggio +100; anche sui giganti gassosi |
-| **Silo criogenico** | 11 Crediti, 18 Metalli | 1 Cibo | — | 1 | 2 | Agronomia spaziale | stoccaggio +70; anche sui giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Magazzino** | 6 Crediti, 13 Metalli | — | — | — | 1 | base | — | stoccaggio +100; anche sui giganti gassosi |
+| **Silo criogenico** | 11 Crediti, 18 Metalli | 1 Cibo | — | 1 | 2 | Agronomia spaziale | — | stoccaggio +70; anche sui giganti gassosi |
 
 #### Stabilimenti
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Stabilimento abitativo** | 12 Crediti, 20 Metalli | 5 Crediti | 2 Cibo | 1 | 2 | base | anche sui giganti gassosi |
-| **Borsa commerciale** | 18 Crediti, 13 Metalli | 7 Crediti | — | 1 | 2 | Radioastronomia | anche sui giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Stabilimento abitativo** | 12 Crediti, 20 Metalli | 5 Crediti | 2 Cibo | 1 | 2 | base | — | anche sui giganti gassosi |
+| **Borsa commerciale** | 18 Crediti, 13 Metalli | 7 Crediti | — | 1 | 2 | Radioastronomia | I–III | anche sui giganti gassosi |
 
 #### Fabbriche
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Fabbrica** | 15 Crediti, 26 Metalli | 2 Metalli, 2 Crediti | — | 2 | 2 | Industria pesante | +1 cantiere, navi −10% |
-| **Linea di assemblaggio** | 24 Crediti, 39 Metalli | 3 Crediti | — | 3 | 3 | Automazione | PC +1; +1 cantiere |
-| **Spazioporto** | 24 Crediti, 39 Metalli | — | — | 2 | 2 | Industria pesante | anche sui giganti gassosi; varo, riparazioni, potenziamenti |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Fabbrica** | 15 Crediti, 26 Metalli | 2 Metalli, 2 Crediti | — | 2 | 2 | Industria pesante | I–III | +1 cantiere, navi −10% |
+| **Linea di assemblaggio** | 24 Crediti, 39 Metalli | 3 Crediti | — | 3 | 3 | Automazione | I–III | PC +1; +1 cantiere |
+| **Spazioporto** | 24 Crediti, 39 Metalli | — | — | 2 | 2 | Industria pesante | I–III | anche sui giganti gassosi; varo, riparazioni, potenziamenti |
 
 #### Ricerca
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Laboratorio di ricerca** | 12 Crediti, 20 Metalli | 3 Scienza | — | 2 | 2 | base | ×2 su Rovine aliene; anche sui giganti gassosi |
-| **Centro xenologico** | 15 Crediti, 13 Metalli, 3 Terre rare | 2 Scienza | — | 1 | 3 | Xenobiologia | anche sui giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Laboratorio di ricerca** | 12 Crediti, 20 Metalli | 3 Scienza | — | 2 | 2 | base | I–III | ×2 su Rovine aliene; anche sui giganti gassosi |
+| **Centro xenologico** | 15 Crediti, 13 Metalli, 3 Terre rare | 2 Scienza | — | 1 | 3 | Xenobiologia | I–III | anche sui giganti gassosi |
+| **Centro di ricerca quantistica** | 40 Crediti, 50 Metalli, 12 Terre rare | 5 Scienza | — | 4 | 5 | Fisica quantistica avanzata | I–III | anche sui giganti gassosi |
+| **Centro di ricerca atomica** | 40 Crediti, 60 Metalli, 10 Terre rare | 3 Scienza, 6 Energia | — | 2 | 5 | Fisica atomica | I–III | — |
 
 #### Riceventi
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Antenna ricevente** | 9 Crediti, 13 Metalli | 1 Scienza | — | 1 | 2 | Radioastronomia | vista +3; mano +1 |
-| **Ripetitore quantico** | 21 Crediti, 26 Metalli, 6 Terre rare | 2 Scienza | — | 2 | 4 | Comunicazione quantica | vista +2; PC +1; anche sui giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Antenna ricevente** | 9 Crediti, 13 Metalli | 1 Scienza | — | 1 | 2 | Radioastronomia | I–III | vista +3; mano +1 |
+| **Ripetitore quantico** | 21 Crediti, 26 Metalli, 6 Terre rare | 2 Scienza | — | 2 | 4 | Comunicazione quantica | I–III | vista +2; PC +1; anche sui giganti gassosi |
 
 #### Difesa
 
-| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Torretta difensiva** | 9 Crediti, 20 Metalli | — | — | 1 | 2 | base | difesa +4; anche sui giganti gassosi |
-| **Scudo planetario** | 24 Crediti, 39 Metalli, 5 Terre rare | — | — | 4 | 4 | Campi di forza | difesa +10; anche sui giganti gassosi |
+| Edificio | Costo | Produce | Consuma | Energia di mantenimento | Turni | Ricerca | Livelli | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Torretta difensiva** | 9 Crediti, 20 Metalli | — | — | 1 | 2 | base | I–III | difesa +4; anche sui giganti gassosi |
+| **Scudo planetario** | 24 Crediti, 39 Metalli, 5 Terre rare | — | — | 4 | 4 | Campi di forza | I–III | difesa +10; anche sui giganti gassosi |
+
+### Livelli degli edifici
+
+Gli edifici avanzati si possono **potenziare fino al livello III**. Apri la superficie, clicca l'edificio e usa il riquadro «Potenzia al livello …». Il riquadro mostra quanto guadagni ogni turno, il costo, il tempo e la ricerca richiesta.
+
+| Livello | Produzione, stoccaggio e difesa | Mantenimento in energia | Costo del potenziamento | Tempo |
+| --- | --- | --- | --- | --- |
+| I | ×1 | ×1 | costo dell'edificio | tempo di costruzione |
+| II | ×1,6 | ×1,5 | 1,2 × costo dell'edificio | tempo di costruzione + 1 turno |
+| III | ×2,25 | ×2 | 2 × costo dell'edificio | tempo di costruzione + 2 turni |
+
+- Il livello III richiede la ricerca **Ingegneria delle megastrutture**.
+- Il potenziamento occupa un cantiere e un ordine del turno, ma l'edificio continua a produrre durante i lavori. Annullarlo rimborsa tutto.
+- Ogni livello vale **1 punto dominio**: un edificio di livello III vale 3 punti.
+- Sulla superficie gli edifici potenziati hanno un bollino con il numero romano (azzurro per il II, oro per il III).
+- Lo **spazioporto** di livello II e III sblocca nuove navi (vedi il capitolo 16). Il **laboratorio di ricerca** di livello III è uno dei requisiti della super nave.
+
+Edifici potenziabili: Centrale geotermica, Reattore a fusione, Collettore di gas, Trivella profonda, Raffineria di terre rare, Biodomo agricolo, Borsa commerciale, Fabbrica, Linea di assemblaggio, Spazioporto, Laboratorio di ricerca, Centro xenologico, Antenna ricevente, Ripetitore quantico, Torretta difensiva, Centro di ricerca quantistica, Centro di ricerca atomica, Scudo planetario.
+
+![Potenziamento dello spazioporto](docs/screenshots/16-potenziamento-edificio.jpg)
 
 ## 15. Ricerca
 
-![Albero delle ricerche](docs/screenshots/08-ricerca.jpg)
+![Albero tecnologico](docs/screenshots/08-ricerca.jpg)
 
-Dal pulsante **Ricerca** spendi scienza per sbloccare nuovi edifici e potenziamenti. Ogni ricerca si completa subito. Alcune richiedono ricerche precedenti. Ogni 10 scienza spesa (ricerche e carte) vale **1 punto**. Le ricerche di livello più alto sbloccano edifici che richiedono più turni di costruzione.
+Dal pulsante **Ricerca** si apre l'**albero tecnologico**: le ricerche sono disposte in cinque livelli, da sinistra a destra, e le linee mostrano chi richiede cosa (verdi se completate, azzurre animate se la ricerca è già disponibile). Con la **rotellina del mouse** fai lo zoom attorno al puntatore, **trascinando** ti sposti e «Adatta» riporta tutto l'albero nella finestra. Cliccando una ricerca, il pannello a destra mostra costo, requisiti, ricerche che apre ed edifici o navi che sblocca, con il pulsante per avviarla. Ogni ricerca si completa subito. Alcune richiedono ricerche precedenti. Ogni 10 scienza spesa (ricerche e carte) vale **1 punto**. Le ricerche di livello più alto sbloccano edifici che richiedono più turni di costruzione.
 
-| Ricerca | Costo (scienza) | Richiede | Sblocca |
-| --- | --- | --- | --- |
-| **Ingegneria geotermica** | 20 | — | Centrale geotermica, Piattaforma di dissalazione |
-| **Agronomia spaziale** | 20 | — | Biodomo agricolo, Silo criogenico |
-| **Radioastronomia** | 24 | — | Antenna ricevente, Borsa commerciale |
-| **Industria pesante** | 30 | — | Fabbrica, Trivella profonda, Spazioporto |
-| **Xenobiologia** | 36 | Radioastronomia | Centro xenologico |
-| **Metallurgia delle terre rare** | 40 | Industria pesante | Raffineria di terre rare |
-| **Estrazione atmosferica** | 40 | Ingegneria geotermica | Collettore di gas |
-| **Automazione** | 50 | Industria pesante | Linea di assemblaggio |
-| **Campi di forza** | 60 | Metallurgia delle terre rare | Scudo planetario |
-| **Comunicazione quantica** | 70 | Radioastronomia, Metallurgia delle terre rare | Ripetitore quantico |
-| **Fusione nucleare** | 80 | Ingegneria geotermica, Metallurgia delle terre rare | Reattore a fusione |
+| Ricerca | Livello | Costo (scienza) | Richiede | Sblocca |
+| --- | --- | --- | --- | --- |
+| **Ingegneria geotermica** | 1 | 20 | — | Centrale geotermica, Piattaforma di dissalazione |
+| **Agronomia spaziale** | 1 | 20 | — | Biodomo agricolo, Silo criogenico |
+| **Radioastronomia** | 1 | 24 | — | Antenna ricevente, Borsa commerciale |
+| **Industria pesante** | 1 | 30 | — | Fabbrica, Trivella profonda, Spazioporto |
+| **Xenobiologia** | 2 | 36 | Radioastronomia | Centro xenologico |
+| **Metallurgia delle terre rare** | 2 | 40 | Industria pesante | Raffineria di terre rare |
+| **Estrazione atmosferica** | 2 | 40 | Ingegneria geotermica | Collettore di gas |
+| **Automazione** | 2 | 50 | Industria pesante | Linea di assemblaggio |
+| **Campi di forza** | 3 | 60 | Metallurgia delle terre rare | Scudo planetario |
+| **Comunicazione quantica** | 3 | 70 | Radioastronomia, Metallurgia delle terre rare | Ripetitore quantico |
+| **Fusione nucleare** | 3 | 80 | Ingegneria geotermica, Metallurgia delle terre rare | Reattore a fusione |
+| **Ingegneria delle megastrutture** | 3 | 70 | Automazione | Livello 3 degli edifici avanzati, Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere |
+| **Fisica quantistica avanzata** | 4 | 80 | Comunicazione quantica | Centro di ricerca quantistica |
+| **Fisica atomica** | 4 | 80 | Fusione nucleare | Centro di ricerca atomica |
+| **Motore iperspaziale** | 5 | 110 | Fisica quantistica avanzata, Fisica atomica, Ingegneria delle megastrutture | Distruttore Iperstellare (nave unica) |
+
+![Albero tecnologico ingrandito](docs/screenshots/15-albero-zoom.jpg)
 
 ## 16. Spazioporto: varo, riparazioni e potenziamenti
 
 In una colonia con **Spazioporto** puoi:
 
-- **Varare navi**, se l'orbita non è occupata da nemici.
+- **Varare navi**, se l'orbita non è occupata da nemici. Il **livello dello spazioporto** decide quali navi puoi varare, e il pannello le divide in navi da guerra, civili, industriali e super nave, mostrando cosa manca per quelle bloccate.
 - **Riparare** una nave ferma sulla colonia: 1 credito e 1 metallo per ogni punto di scafo mancante.
 - **Potenziare** una nave, una volta per tipo di potenziamento:
 
@@ -376,6 +406,69 @@ In una colonia con **Spazioporto** puoi:
 | **Propulsori ionici** | Automazione | 20 Crediti, 15 Metalli, 10 Energia | +1 movimento. |
 | **Scudi deflettori** | Campi di forza | 25 Crediti, 20 Metalli, 5 Terre rare | +2 difesa. |
 | **Testate a fusione** | Fusione nucleare | 30 Crediti, 25 Metalli, 6 Terre rare | +2 attacco. |
+
+### Le navi dello spazioporto
+
+| Nave | Classe | Spazioporto | Scafo | Attacco | Difesa | Movimento | Costo base | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Esploratore** | guerra | livello I | 4 | 1 | 1 | 4 | 20 Crediti, 12 Metalli | Veloce, vede lontano. Recupera relitti. |
+| **Nave colonia** | civile | livello I | 6 | 0 | 0 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
+| **Incrociatore** | guerra | livello I | 12 | 4 | 2 | 3 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
+| **Cargo minerario** | industriale | livello I | 6 | 0 | 1 | 3 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
+| **Stormo di caccia** | guerra | livello II | 6 | 3 | 1 | 5 | 22 Crediti, 14 Metalli | Caccia leggeri e velocissimi: ideali per finire i bersagli e intercettare. |
+| **Fregata** | guerra | livello II | 11 | 4 | 2 | 4 | 32 Crediti, 26 Metalli, 6 Energia | Scorta versatile, più rapida di un incrociatore. |
+| **Bombardiere** | guerra | livello II | 9 | 5 | 1 | 3 | 36 Crediti, 28 Metalli, 2 Terre rare | Danni doppi contro colonie, nidi e nativi. Fragile contro le navi. |
+| **Nave di linea** | civile | livello II | 8 | 0 | 1 | 4 | 28 Crediti, 18 Metalli | Passeggeri e turisti: ferma su una tua colonia rende +4 crediti a turno. |
+| **Nave ospedale** | civile | livello II | 10 | 0 | 1 | 3 | 30 Crediti, 24 Metalli, 6 Cibo | Ripara di 3 punti a turno le tue navi nel suo settore e in quelli vicini. |
+| **Rimorchiatore minerario** | industriale | livello II | 10 | 0 | 2 | 3 | 34 Crediti, 26 Metalli | Estrae il doppio di un cargo minerario dai campi di asteroidi. |
+| **Collettore di nebulosa** | industriale | livello II | 8 | 0 | 1 | 3 | 30 Crediti, 22 Metalli | Fermo in una nebulosa raccoglie 5 energia e 2 scienza a turno, senza esaurirla. |
+| **Cacciatorpediniere** | guerra | livello III | 16 | 6 | 3 | 4 | 48 Crediti, 44 Metalli, 4 Terre rare | Nave da caccia pesante: veloce e ben armata. |
+| **Corazzata** | guerra | livello III | 26 | 8 | 5 | 2 | 80 Crediti, 80 Metalli, 10 Terre rare, 20 Energia | Il pilastro della flotta: lenta, ma quasi inaffondabile. |
+| **Sfera Nera** | guerra | livello III + «Ingegneria delle megastrutture» | 45 | 11 | 6 | 1 | 200 Crediti, 220 Metalli, 40 Terre rare, 60 Energia | unica · Stazione da battaglia grande come una luna. Una sola per giocatore; danni doppi contro colonie, nidi e nativi. |
+| **Arca coloniale** | civile | livello III | 14 | 0 | 2 | 2 | 60 Crediti, 50 Metalli, 25 Cibo, 15 Acqua | Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate. |
+| **Nave cantiere** | industriale | livello III | 14 | 0 | 2 | 2 | 50 Crediti, 50 Metalli | Ferma su una tua colonia le dà un cantiere in più (fino a 5). |
+| **Distruttore Iperstellare** | super nave | livello III + «Motore iperspaziale» | 60 | 12 | 6 | 3 | 300 Crediti, 300 Metalli, 60 Terre rare, 120 Energia, 80 Scienza | unica · La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale. |
+
+Le capacità speciali:
+
+- **Bombardiere, Sfera Nera, Distruttore Iperstellare:** danni ×2 contro colonie, nidi e nativi (bombardamento orbitale).
+- **Nave di linea:** ferma su una tua colonia rende +4 crediti a turno.
+- **Nave ospedale:** a inizio turno ripara di 3 punti le tue navi nel suo settore e in quelli vicini.
+- **Rimorchiatore minerario:** estrae il doppio di un cargo minerario dagli asteroidi.
+- **Collettore di nebulosa:** fermo in una nebulosa vuota premi «Avvia la raccolta»: +5 energia e +2 scienza a turno, senza esaurirla.
+- **Arca coloniale:** fonda una colonia come la nave colonia, ma con campo solare e serra già costruiti e tutte le zone entro 2 passi esplorate.
+- **Nave cantiere:** ferma su una tua colonia le dà un cantiere in più (fino a 5).
+- Tutte le navi da guerra possono **conquistare** una colonia nemica.
+
+![Spazioporto di livello II](docs/screenshots/17-spazioporto.jpg)
+
+### Il Distruttore Iperstellare
+
+La super nave è **unica**: ne puoi avere una sola alla volta. Si vara su un pianeta che ha, tutti insieme:
+
+1. **Laboratorio di ricerca di livello III**;
+2. **Spazioporto di livello III**;
+3. **Centro di ricerca quantistica** (ricerca «Fisica quantistica avanzata»);
+4. **Centro di ricerca atomica** (ricerca «Fisica atomica»);
+
+più la ricerca **Motore iperspaziale**. Costa 300 Crediti, 300 Metalli, 60 Terre rare, 120 Energia, 80 Scienza. Ha scafo 60, attacco 12, difesa 6 e 3 slot per i moduli speciali.
+
+Dal pannello della nave, nel riquadro «Armi e motori della super nave», usi tre capacità. Ognuna ha la sua ricarica:
+
+| Capacità | Portata | Ricarica | Effetto |
+| --- | --- | --- | --- |
+| **Disintegratore lunare** | 2 esagoni | 4 turni | Polverizza una luna entro 2 esagoni: diventa un campo di asteroidi ricchissimo. Se era una colonia nemica, la colonia è perduta. |
+| **Bombardamento atomico planetario** | 2 esagoni | 3 turni | Rade al suolo tutte le strutture di un pianeta entro 2 esagoni (resta solo il modulo di comando), annienta i nativi o distrugge un nido. |
+| **Salto iperspaziale** | tutta la galassia esplorata | 2 turni | Teletrasporto in qualsiasi settore esplorato della galassia. |
+
+- Disintegratore lunare e Bombardamento atomico contano come l'attacco del turno.
+- Le **capitali** resistono al disintegratore lunare.
+- Il disintegratore infligge anche 8 danni alle navi nemiche sulla luna. Distruggere una colonia nemica vale 6 punti, il bombardamento atomico di una colonia 4.
+- Un pannello animato mostra l'esito di ogni colpo.
+
+![Distruttore Iperstellare](docs/screenshots/18-super-nave.jpg)
+
+![Bombardamento atomico planetario](docs/screenshots/19-bombardamento-atomico.jpg)
 
 ## 17. Carte
 
@@ -491,14 +584,14 @@ Alcuni pianeti sono abitati da **nativi** ostili (difesa 2). Per colonizzare que
 
 ## 20. Conquista
 
-Un incrociatore (o una squadra armata) che porta a zero l'integrità di una colonia nemica la **conquista** con tutti i suoi edifici. Torrette, scudi e il protocollo Cupola difensiva rendono le colonie molto più difficili da prendere. La Russia ha +50% di difesa delle colonie.
+Una nave da guerra (o una squadra armata) che porta a zero l'integrità di una colonia nemica la **conquista** con tutti i suoi edifici. Torrette, scudi e il protocollo Cupola difensiva rendono le colonie molto più difficili da prendere. La Russia ha +50% di difesa delle colonie.
 
 ## 21. Punteggio e vittoria
 
 | Fonte | Punti |
 | --- | --- |
 | Ogni colonia | 5 |
-| Ogni edificio | 1 |
+| Ogni edificio | 1 per livello (I = 1, II = 2, III = 3) |
 | Ogni relitto recuperato | 2 |
 | Ogni nemico distrutto | 2 |
 | Ogni 10 scienza spesa | 1 |
