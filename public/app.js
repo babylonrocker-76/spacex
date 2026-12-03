@@ -272,7 +272,7 @@
   function mark(k) { if (tut[k]) return; tut[k] = 1; saveTut(); }
   const STEPS = [
     { k: 'select', t: 'Seleziona una nave', h: 'Clicca il tuo pianeta capitale (bandierina del tuo colore). Cliccalo di nuovo per passare da una nave all\'altra.' },
-    { k: 'move', t: 'Muovi una nave', h: 'Con una nave selezionata, clicca uno degli esagoni colorati con il puntino. Per andare più lontano clicca la destinazione e poi «Invia qui la nave» (o tasto destro): ci arriva da sola in più turni.' },
+    { k: 'move', t: 'Muovi una nave', h: 'Clic sinistro su una nave per selezionarla, poi clic destro su uno degli esagoni colorati con il puntino per muoverla (sul telefono: tocco lungo). Clic destro su un esagono lontano: la nave ci arriva da sola in più turni. Il clic sinistro non muove mai le navi.' },
     { k: 'card', t: 'Gioca una carta', h: 'Clicca una carta in basso. Il numero nel cerchio sono i Punti Comando che costa.' },
     { k: 'salvage', t: 'Recupera un relitto', h: 'Porta l\'esploratore su un relitto (rottame grigio) e premi «Recupera il relitto» qui nel pannello.' },
     { k: 'build', t: 'Costruisci un edificio', h: 'Clicca la capitale, poi «Apri la superficie». Clicca una zona esplorata e scegli un edificio: inizia con energia e metalli. Ogni edificio richiede qualche turno e ogni colonia ha un cantiere (di più con le fabbriche).' },
@@ -417,7 +417,7 @@
       html += tt === null ? `<div class="note warn">${IC('info')}<span>Nessun percorso verso l'esagono selezionato.</span></div>`
         : `<div class="actions">${btn('route', `Invia qui ${grp.length > 1 ? 'la squadra' : 'la nave'} · ${tt} turn${tt === 1 ? 'o' : 'i'}`, 'route', 'primary big')}</div>`;
     } else if (myTurn() && su.mp > 0 && !su.dest) {
-      html += `<p class="hint">${grp.length > 1 ? 'Clicca un esagono colorato per muovere subito tutta la squadra (alla velocità della nave più lenta), oppure un esagono lontano per impostare una rotta comune.' : 'Clicca un esagono colorato per muoverla subito, oppure un esagono lontano per impostare una rotta.'}</p>`;
+      html += `<p class="hint">${grp.length > 1 ? 'Clic destro (o tocco lungo) su un esagono colorato per muovere subito tutta la squadra (alla velocità della nave più lenta), su un nemico vicino per attaccare, su un esagono lontano per una rotta comune. Clic su uno spazio vuoto o Esc per deselezionare.' : 'Clic destro (o tocco lungo) su un esagono colorato per muoverla subito, su un nemico vicino per attaccare, su un esagono lontano per impostare una rotta. Clic su uno spazio vuoto o Esc per deselezionare.'}</p>`;
     }
     html = `<section class="pc sel">${html}</section>`;
     html += invadeCard(su, here) + abilityCard(su) + nebulaCard(su, here) + miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
@@ -1053,11 +1053,19 @@
   // input mappa
   const pointers = new Map();
   let drag = null, pinch = null;
+  // sinistro = seleziona, destro = muovi/attacca/rotta, doppio clic = seleziona l'oggetto del settore.
+  // Sul touch: tocco = seleziona, tocco lungo = ordine.
+  let lastClick = { t: 0, k: null }, pressTimer = null;
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
-    if (pointers.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
+    if (pointers.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: ui.cam.x, cy: ui.cam.y, moved: false, btn: e.button, done: false };
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: ui.cam.z }; drag = null; }
+    clearTimeout(pressTimer);
+    if (e.pointerType === 'touch' && drag) {
+      const d0 = drag;
+      pressTimer = setTimeout(() => { if (drag === d0 && !d0.moved) { d0.done = true; onMapOrder(...toWorld(d0.x, d0.y)); } }, 550);
+    }
   });
   cv.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
@@ -1065,13 +1073,22 @@
     if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; ui.cam.z = clampZ(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d); return; }
     if (!drag) return;
     const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 6) { drag.moved = true; cv.classList.add('drag'); }
+    if (Math.abs(dx) + Math.abs(dy) > 6) { drag.moved = true; cv.classList.add('drag'); clearTimeout(pressTimer); }
     if (drag.moved) { ui.cam.x = drag.cx - dx / ui.cam.z; ui.cam.y = drag.cy - dy / ui.cam.z; }
   });
   const up = e => {
     pointers.delete(e.pointerId);
+    clearTimeout(pressTimer);
     cv.classList.remove('drag');
-    if (drag && !drag.moved && e.type === 'pointerup') onMapClick(...toWorld(e.offsetX, e.offsetY));
+    if (drag && !drag.moved && !drag.done && e.type === 'pointerup') {
+      const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+      if (drag.btn === 2) onMapOrder(wx, wy);
+      else if (drag.btn === 0) {
+        const k = pixToHex(wx, wy), now = performance.now();
+        if (now - lastClick.t < 350 && lastClick.k === k) { lastClick = { t: 0, k: null }; onMapDouble(k); }
+        else { lastClick = { t: now, k }; onMapClick(wx, wy); }
+      }
+    }
     drag = null;
     if (pointers.size < 2) pinch = null;
   };
@@ -1089,26 +1106,57 @@
   $('#zOut').onclick = () => (ui.cam.z = clampZ(ui.cam.z / 1.25));
   $('#btnFit').onclick = fitAll;
 
+  // clic sinistro: seleziona e basta, non muove mai
   function onMapClick(wx, wy) {
     const k = pixToHex(wx, wy);
     const h = V.hexes[k];
     if (!h) return;
-    const su = ui.selUnit && unitById(ui.selUnit);
-    if (su && ui.reach && ui.reach.has(k) && myTurn()) {
-      act('move', { unit: su.id, q: h.q, r: h.r });
-      ui.sel = k;
-      renderPanel();
-      return;
-    }
     const mine = unitTokens(V.units.filter(u => u.q === h.q && u.r === h.r && u.s === V.you));
     if (mine.length) {
       const idx = mine.findIndex(tk => tk.some(u => u.id === ui.selUnit));
       ui.selUnit = ui.sel === k && idx >= 0 ? mine[(idx + 1) % mine.length][0].id : mine[0][0].id;
       mark('select');
+    } else if (!h.obj && !V.units.some(u => u.q === h.q && u.r === h.r)) {
+      // spazio vuoto: la nave selezionata viene lasciata
+      ui.selUnit = null;
     }
     ui.sel = k;
     computeReach();
     renderPanel();
+  }
+  // clic destro (o tocco lungo): ordine alla nave o squadra selezionata
+  function onMapOrder(wx, wy) {
+    const k = pixToHex(wx, wy);
+    const h = V.hexes[k];
+    if (!h) return;
+    const su = ui.selUnit && unitById(ui.selUnit);
+    if (!su || su.s !== V.you) { onMapClick(wx, wy); return; }
+    if (!myTurn()) { toast('Non è il tuo turno.'); return; }
+    if (k === key(su.q, su.r)) { ui.sel = k; renderPanel(); return; }
+    if (hostilesIn(h).length && dist(su, h) <= 1 && su.atk > 0) {
+      ui.sel = k;
+      act('attack', { unit: su.id, q: h.q, r: h.r });
+      return;
+    }
+    if (ui.reach && ui.reach.has(k)) {
+      act('move', { unit: su.id, q: h.q, r: h.r });
+      ui.sel = k;
+      renderPanel();
+      return;
+    }
+    act('route', { unit: su.id, q: h.q, r: h.r });
+    ui.sel = k;
+    renderPanel();
+  }
+  // doppio clic: seleziona l'oggetto del settore (pianeta, nido, campo...) lasciando la nave; sulla tua colonia apre la superficie
+  function onMapDouble(k) {
+    const h = V.hexes[k];
+    if (!h) return;
+    ui.selUnit = null;
+    ui.sel = k;
+    computeReach();
+    renderPanel();
+    if (h.obj && h.obj.owner === V.you && h.obj.col) openSurface(k);
   }
 
   // ---------- pulsanti ----------
@@ -1134,13 +1182,7 @@
   }
   document.addEventListener('keydown', e => { if ((e.key === 'n' || e.key === 'N') && !e.target.closest('input') && V && V.players && myTurn()) nextShip(); });
   $('#reportOk').onclick = () => $('#report').classList.add('hidden');
-  cv.addEventListener('contextmenu', e => {
-    e.preventDefault();
-    const su = ui.selUnit && unitById(ui.selUnit);
-    if (!su || !myTurn()) return;
-    const k = pixToHex(...toWorld(e.offsetX, e.offsetY)), h = V.hexes[k];
-    if (h) act('route', { unit: su.id, q: h.q, r: h.r });
-  });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
   $('#btnMarket').onclick = () => { $('#market').classList.remove('hidden'); renderMarket(); };
   $('#btnRules').onclick = () => $('#rules').classList.remove('hidden');
   $('#btnTut').onclick = () => { delete tut.hidden; saveTut(); $('#rules').classList.add('hidden'); if (V && V.players) renderPanel(); };

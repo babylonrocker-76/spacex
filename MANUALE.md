@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 2.8** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 2.9** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.8. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.9. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -202,8 +202,10 @@ Queste sono le navi dello spazioporto di livello I. Con lo spazioporto di livell
 
 I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che possiedi (fino a −30%).
 
-- **Muovere:** clicca una tua nave, poi uno degli esagoni evidenziati. I puntini sotto la nave sono i passi di movimento rimasti.
-- **Rotte lunghe:** clicca un esagono lontano e premi **«Invia qui la nave»**, oppure fai clic destro sull'esagono. La nave segue la rotta da sola per più turni; sulla mappa vedi il percorso e il turno di arrivo.
+- **Selezionare (clic sinistro):** clicca una tua nave o squadra. Cliccando di nuovo lo stesso settore passi alla nave successiva lì. Il clic sinistro **non muove mai** le navi: puoi cliccare pianeti e nemici per vederne i dettagli senza rischiare spostamenti. Un clic su uno spazio vuoto o il tasto **Esc** deselezionano.
+- **Dare un ordine (clic destro):** con una nave selezionata, clic destro su un esagono evidenziato per muoverla subito, su un nemico vicino per attaccarlo (con tutta la squadra, se è in squadra), su un esagono lontano per impostare una **rotta**: la nave la segue da sola per più turni e sulla mappa vedi il percorso e il turno di arrivo. I puntini sotto la nave sono i passi rimasti. Senza nave selezionata il clic destro seleziona come il sinistro.
+- **Doppio clic:** seleziona l'oggetto del settore (pianeta, luna, campo di asteroidi, nido) lasciando la nave. Su una tua colonia apre direttamente la superficie con i suoi edifici.
+- **Telefono e tablet:** tocco per selezionare, **tocco lungo** per dare l'ordine. Restano anche i pulsanti del pannello, come **«Invia qui la nave»** e **«Attacca»**.
 - **Prossima nave** (tasto **N**) seleziona la prossima nave o squadra che può ancora muovere.
 - Ruoli: gli esploratori recuperano relitti, le navi colonia fondano colonie, gli incrociatori combattono, i cargo minerari estraggono.
 
@@ -740,7 +742,10 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 | --- | --- |
 | **N** | prossima nave o squadra che può muovere |
 | **Barra spaziatrice** | salta l'animazione del combattimento |
-| **Clic destro** su un esagono | invia lì la nave o la squadra selezionata |
+| **Clic sinistro** | seleziona nave, squadra o settore (non muove mai) |
+| **Clic destro** su un esagono | muove, attacca o imposta la rotta della nave o squadra selezionata |
+| **Doppio clic** | seleziona l'oggetto del settore; sulla tua colonia apre la superficie |
+| **Esc** | deseleziona |
 | **Rotellina** | zoom della mappa, dell'albero delle ricerche e della superficie del pianeta |
 
 ## 24. Consigli strategici
