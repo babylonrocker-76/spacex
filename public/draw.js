@@ -283,6 +283,49 @@
       ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(10, 11); ctx.moveTo(10, -12); ctx.lineTo(-10, 11); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.stroke();
       ctx.fillStyle = col; ctx.fillRect(-12, -14, 24, 2.5);
       ctx.fillStyle = alpha('#ffc23d', 0.6 + 0.4 * Math.sin(t / 90)); ctx.beginPath(); ctx.arc(6, -8, 1.4, 0, TAU); ctx.fill();
+    } else if (type === 'ares') {
+      // Ares Omega: astronave d'acciaio con alette e baccelli di proiettili cinetici
+      ctx.scale(1.6, 1.6);
+      glow(0, 0, 20, alpha(col, 0.2 + 0.08 * Math.sin(t / 240)));
+      fl(-3, 15, 2.2, 6); fl(3, 15, 2.2, 6);
+      ctx.fillStyle = '#c9d3df'; ctx.strokeStyle = col;
+      P([[0, -18], [4, -12], [4.5, 13], [-4.5, 13], [-4, -12]]);
+      ctx.fillStyle = '#9aa6b4'; P([[-4.5, 4], [-10, 13], [-4.5, 13]]); P([[4.5, 4], [10, 13], [4.5, 13]]);
+      P([[-4, -12], [-8, -9], [-4, -8]]); P([[4, -12], [8, -9], [4, -8]]);
+      ctx.fillStyle = dark; for (const x of [-12, 12]) { ctx.beginPath(); ctx.rect(x - 2, -4, 4, 10); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = col; ctx.fillRect(-4.5, -2, 9, 1.6);
+      ctx.fillStyle = alpha('#7ff0ff', 0.6 + 0.4 * Math.sin(t / 110)); for (const x of [-12, 12]) for (const y of [-2, 1, 4]) { ctx.beginPath(); ctx.arc(x, y, 0.8, 0, TAU); ctx.fill(); }
+    } else if (type === 'prometeo') {
+      // Lancia di Prometeo: lunga lancia con anello a fusione e parabola
+      ctx.scale(1.6, 1.6);
+      glow(0, -12, 12, alpha('#9fd0ff', 0.25 + 0.15 * Math.sin(t / 160)));
+      fl(0, 15, 2.4, 5);
+      P([[0, -20], [2, -10], [2.5, 14], [-2.5, 14], [-2, -10]]);
+      ctx.save(); ctx.lineWidth = 2.2; ctx.strokeStyle = alpha(col, 0.9); ctx.beginPath(); ctx.ellipse(0, 2, 12, 4.5, 0, 0, TAU); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(0, 9, 7, 3, 0, 0, Math.PI); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.rect(-9, -4, 3, 3); ctx.rect(6, -4, 3, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = alpha('#ffffff', 0.7 + 0.3 * Math.sin(t / 90)); ctx.beginPath(); ctx.arc(0, -19, 1.6, 0, TAU); ctx.fill();
+    } else if (type === 'tsar') {
+      // Car' Orbitale: fortezza corazzata con la Zar Bomba sotto lo scafo
+      ctx.scale(1.55, 1.55);
+      glow(0, 0, 21, alpha(col, 0.2));
+      fl(-7, 14, 2.4, 5); fl(0, 14, 2.6, 6); fl(7, 14, 2.4, 5);
+      P([[0, -15], [9, -9], [15, 4], [11, 13], [-11, 13], [-15, 4], [-9, -9]]);
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-15, 4); ctx.lineTo(15, 4); ctx.moveTo(-9, -9); ctx.lineTo(9, -9); ctx.stroke();
+      ctx.fillStyle = '#4a4f58'; ctx.beginPath(); ctx.ellipse(0, 4, 4.5, 8, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 2.4, -0.5, 0.5); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 2.4, 1.6, 2.6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 2.4, 3.7, 4.7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = col; ctx.fillRect(-13, 6, 6, 2); ctx.fillRect(7, 6, 6, 2);
+      ctx.fillStyle = alpha('#ff5a4f', 0.6 + 0.4 * Math.sin(t / 140)); ctx.beginPath(); ctx.arc(0, -11, 1.5, 0, TAU); ctx.fill();
+    } else if (type === 'dragon') {
+      // Drago di Giada: nave madre a segmenti con la testa del drago e scudo esagonale
+      ctx.scale(1.55, 1.55);
+      ctx.save(); ctx.strokeStyle = alpha('#6fffc0', 0.35 + 0.2 * Math.sin(t / 300)); ctx.lineWidth = 1.2; ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 19, Math.sin(a) * 19); } ctx.closePath(); ctx.stroke(); ctx.restore();
+      fl(-4, 15, 2, 5); fl(4, 15, 2, 5);
+      for (const [y, w] of [[10, 5], [4, 7], [-2, 8]]) P([[-w, y - 3], [w, y - 3], [w - 1.5, y + 3], [-w + 1.5, y + 3]]);
+      P([[0, -17], [5, -11], [6, -5], [-6, -5], [-5, -11]]);
+      ctx.fillStyle = dark; P([[-8, -2], [-16, -8], [-14, 4]]); P([[8, -2], [16, -8], [14, 4]]);
+      ctx.fillStyle = '#6fffc0'; ctx.beginPath(); ctx.arc(-2.2, -11, 1, 0, TAU); ctx.arc(2.2, -11, 1, 0, TAU); ctx.fill();
+      ctx.fillStyle = col; ctx.fillRect(-6, 0, 12, 1.6);
     } else if (type === 'monitor') {
       // monitore d'assedio: scafo tozzo con un grande cannone a prua
       ctx.scale(1.2, 1.2);
@@ -489,6 +532,10 @@
     nuke: '<circle cx="12" cy="12" r="2.2"/><path d="M12 9.8L8.5 3.8a9 9 0 0 1 7 0zM10 13.2l-3.5 6a9 9 0 0 1-3.5-6zM14 13.2l3.5 6a9 9 0 0 0 3.5-6z"/>',
     moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
     warp: '<circle cx="12" cy="12" r="3"/><path d="M12 2a10 10 0 0 1 10 10M12 22A10 10 0 0 1 2 12M5 5a10 10 0 0 1 7-3M19 19a10 10 0 0 1-7 3"/>',
+    rain: '<path d="M7 3l-2 6M12 2l-2 7M17 3l-2 6"/><path d="M3 17c3-3 15-3 18 0"/><path d="M6 21l2-4M12 21v-4M18 21l-2-4"/>',
+    lance: '<circle cx="5" cy="19" r="2.5"/><path d="M7 17L20 4"/><path d="M15 4h5v5"/><path d="M17 12l3 1M11 7l1-3"/>',
+    tsar: '<path d="M12 2v4"/><path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M8 13H5l3-3M16 13h3l-3-3"/><path d="M10 21h4"/>',
+    dragon: '<path d="M12 2l8 3v6c0 5.5-3.5 9.5-8 11-4.5-1.5-8-5.5-8-11V5z"/><path d="M8 12h8M8 9h8M8 15h8M10 9v3M14 12v3"/>',
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.info}</svg>`;
   const shipCache = new Map();

@@ -212,14 +212,25 @@
     mech: { bt: 3, n: 'Mech da battaglia', hp: 14, atk: 2, def: 3, mp: 3, vis: 2, cost: { cr: 40, met: 36, rare: 4 }, port: 2, tech: 'robotica', req: { barracks: 2 }, gatk: 9, sup: 2, d: 'Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui.' },
     titan: { bt: 4, n: 'Mech Titano', hp: 24, atk: 4, def: 4, mp: 2, vis: 2, cost: { cr: 80, met: 70, rare: 12, en: 20 }, port: 3, tech: 'robotica', req: { barracks: 3 }, gatk: 16, sup: 3, d: 'Colosso d\'assalto: forza 16 e +3 a ogni altra truppa sbarcata.' },
   });
-  D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', ground: 'Forze di terra e mech', super: 'Super nave' };
-  D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super ? 'super' : s.gatk ? 'ground' : s.mine || s.nebula || s.yard ? 'ind' : s.conquer ? 'war' : 'civ'; };
+  D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', ground: 'Forze di terra e mech', super: 'Super navi e armi segrete' };
+  D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super || s.secret ? 'super' : s.gatk ? 'ground' : s.mine || s.nebula || s.yard ? 'ind' : s.conquer ? 'war' : 'civ'; };
   D.SHIPS.colony.colonizer = true;
   D.SHIPS.cruiser.conquer = true;
+  // armi segrete finali: una per fazione, tutte le ricerche e cantiere al massimo
+  Object.assign(D.SHIPS, {
+    ares: { bt: 10, n: 'Ares Omega', fac: 'spacex', hp: 75, atk: 14, def: 7, mp: 5, vis: 4, cost: { cr: 420, met: 380, rare: 80, en: 160, sci: 120 }, port: 3, unique: true, secret: true, allTech: true, siege: 2, conquer: true, req: { port: 3, factory: 3, assembly: 3 }, abil: ['rain'], d: 'Arma segreta di SpaceX: nave d\'assalto riutilizzabile velocissima che scatena una pioggia di proiettili cinetici dall\'orbita.' },
+    prometeo: { bt: 10, n: 'Lancia di Prometeo', fac: 'nasa', hp: 70, atk: 15, def: 7, mp: 3, vis: 7, cost: { cr: 400, met: 360, rare: 90, en: 180, sci: 160 }, port: 3, unique: true, secret: true, allTech: true, siege: 2, conquer: true, req: { port: 3, factory: 3, assembly: 3 }, abil: ['lance'], d: 'Arma segreta della NASA: un osservatorio armato con un raggio a fusione che colpisce a 4 esagoni e vede mezza galassia.' },
+    tsar: { bt: 10, n: 'Car\' Orbitale', fac: 'ros', hp: 95, atk: 13, def: 9, mp: 2, vis: 4, cost: { cr: 380, met: 460, rare: 70, en: 150, sci: 110 }, port: 3, unique: true, secret: true, allTech: true, siege: 2, conquer: true, req: { port: 3, factory: 3, assembly: 3 }, abil: ['tsar'], d: 'Arma segreta russa: una fortezza volante corazzata che porta la Zar Bomba, la testata più potente mai costruita.' },
+    dragon: { bt: 10, n: 'Drago di Giada', fac: 'cnsa', hp: 85, atk: 13, def: 8, mp: 3, vis: 4, heal: 6, cost: { cr: 400, met: 400, rare: 70, en: 150, sci: 120 }, port: 3, unique: true, secret: true, allTech: true, siege: 2, conquer: true, req: { port: 3, factory: 3, assembly: 3 }, abil: ['dragon'], d: 'Arma segreta cinese: una nave madre che ripara la flotta e alza la Grande Muraglia stellare sulle colonie vicine.' },
+  });
   D.ABIL = {
     annihilate: { n: 'Disintegratore lunare', cd: 4, range: 2, d: 'Polverizza una luna entro 2 esagoni: diventa un campo di asteroidi ricchissimo. Se era una colonia nemica, la colonia è perduta.' },
     nuke: { n: 'Bombardamento atomico planetario', cd: 3, range: 2, d: 'Rade al suolo tutte le strutture di un pianeta entro 2 esagoni (resta solo il modulo di comando), annienta i nativi o distrugge un nido.' },
     hyper: { n: 'Salto iperspaziale', cd: 2, range: 99, d: 'Teletrasporto in qualsiasi settore esplorato della galassia.' },
+    rain: { n: 'Pioggia orbitale', cd: 3, range: 3, d: 'Proiettili cinetici su un settore entro 3 esagoni e su quelli attorno: 10 danni a ogni nave nemica o aliena, 12 alle colonie nemiche (non le distrugge), ai nidi e ai nativi.' },
+    lance: { n: 'Raggio di Prometeo', cd: 2, range: 4, d: 'Un raggio a fusione entro 4 esagoni: 30 danni a una nave, un nido o dei nativi; su una colonia nemica 25 danni e 2 edifici distrutti. Rivela i settori attorno al bersaglio.' },
+    tsar: { n: 'Zar Bomba', cd: 4, range: 3, d: 'Una testata colossale su un settore entro 3 esagoni: rade al suolo le colonie nemiche nel settore e in quelli attorno (resta il modulo di comando), annienta nativi e nidi e fa 15 danni a ogni nave nemica.' },
+    dragon: { n: 'Grande Muraglia stellare', cd: 3, range: 0, self: true, d: 'Ripara del tutto le tue navi e le tue colonie entro 3 esagoni e per 2 turni dà alle colonie +5 difesa e +6 guarnigione.' },
   };
 
   D.ALIENS = {

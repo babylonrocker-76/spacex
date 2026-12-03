@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 2.7** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 2.8** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.7. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.8. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -162,6 +162,10 @@ Lo stoccaggio parte da 80 (Modulo di comando) e cresce con magazzini e silos. Se
 La galassia è una mappa a esagoni generata a ogni partita, di raggio 10, 13 o 16 settori secondo la grandezza scelta nella sala d'attesa (capitolo 2). Pianeti, nidi alieni e distanze fra le capitali crescono con lei. Contiene:
 
 ![Galassia grande](docs/screenshots/21-galassia-grande.jpg)
+
+Sulla mappa le navi hanno grandezze diverse secondo l'importanza: le ammiraglie (destroyer, corazzata, Sfera Nera, armi segrete e soprattutto il Distruttore Iperstellare) occupano quasi un esagono intero e hanno un alone del colore della fazione. Sopra un pianeta si rimpiccioliscono per lasciarlo visibile.
+
+![Navi ammiraglie sulla mappa](docs/screenshots/26-navi-ammiraglie.jpg)
 
 
 - **Pianeti e lune**, colonizzabili. Ognuno ha tipo, dimensione (piccolo, medio o grande: più zone di superficie), atmosfera, temperatura, gravità e **ricchezza del sottosuolo** per metalli, acqua, cibo e terre rare (da ×0,5 a ×2).
@@ -473,6 +477,10 @@ In una colonia con **Spazioporto** puoi:
 | **Mezzi corazzati da sbarco** | forze di terra | livello II + caserma I | 2 | 10 | 0 | 2 | 3 | 26 Crediti, 22 Metalli | forza d'invasione 7 · Carri armati calati dall'orbita: sfondano le guarnigioni. |
 | **Mech da battaglia** | forze di terra | livello II + «Robotica da combattimento» + caserma II | 3 | 14 | 2 | 3 | 3 | 40 Crediti, 36 Metalli, 4 Terre rare | forza d'invasione 9, supporto +2 · Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui. |
 | **Mech Titano** | forze di terra | livello III + «Robotica da combattimento» + caserma III | 4 | 24 | 4 | 4 | 2 | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia | forza d'invasione 16, supporto +3 · Colosso d'assalto: forza 16 e +3 a ogni altra truppa sbarcata. |
+| **Ares Omega** | arma segreta | livello III | 10 | 75 | 14 | 7 | 5 | 420 Crediti, 380 Metalli, 80 Terre rare, 160 Energia, 120 Scienza | unica · Arma segreta di SpaceX: nave d'assalto riutilizzabile velocissima che scatena una pioggia di proiettili cinetici dall'orbita. |
+| **Lancia di Prometeo** | arma segreta | livello III | 10 | 70 | 15 | 7 | 3 | 400 Crediti, 360 Metalli, 90 Terre rare, 180 Energia, 160 Scienza | unica · Arma segreta della NASA: un osservatorio armato con un raggio a fusione che colpisce a 4 esagoni e vede mezza galassia. |
+| **Car' Orbitale** | arma segreta | livello III | 10 | 95 | 13 | 9 | 2 | 380 Crediti, 460 Metalli, 70 Terre rare, 150 Energia, 110 Scienza | unica · Arma segreta russa: una fortezza volante corazzata che porta la Zar Bomba, la testata più potente mai costruita. |
+| **Drago di Giada** | arma segreta | livello III | 10 | 85 | 13 | 8 | 3 | 400 Crediti, 400 Metalli, 70 Terre rare, 150 Energia, 120 Scienza | unica · Arma segreta cinese: una nave madre che ripara la flotta e alza la Grande Muraglia stellare sulle colonie vicine. |
 
 Le capacità speciali:
 
@@ -514,6 +522,27 @@ Dal pannello della nave, nel riquadro «Armi e motori della super nave», usi tr
 ![Distruttore Iperstellare](docs/screenshots/18-super-nave.jpg)
 
 ![Bombardamento atomico planetario](docs/screenshots/19-bombardamento-atomico.jpg)
+
+### Le armi segrete delle fazioni
+
+Ogni fazione ha un'**arma segreta finale**, unica e riservata a lei: nello spazioporto vedi solo la tua. Si vara su un pianeta che ha **Spazioporto, Fabbrica e Linea di assemblaggio di livello III**, dopo aver completato **tutte le ricerche** dell'albero tecnologico. Richiede 10 turni di cantiere (9 per la Cina).
+
+| Arma segreta | Fazione | Scafo | Attacco | Difesa | Movimento | Vista | Costo base | Capacità | Portata | Ricarica |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Ares Omega** | SpaceX | 75 | 14 | 7 | 5 | 4 | 420 Crediti, 380 Metalli, 80 Terre rare, 160 Energia, 120 Scienza | **Pioggia orbitale**: Proiettili cinetici su un settore entro 3 esagoni e su quelli attorno: 10 danni a ogni nave nemica o aliena, 12 alle colonie nemiche (non le distrugge), ai nidi e ai nativi. | 3 esagoni | 3 turni |
+| **Lancia di Prometeo** | NASA | 70 | 15 | 7 | 3 | 7 | 400 Crediti, 360 Metalli, 90 Terre rare, 180 Energia, 160 Scienza | **Raggio di Prometeo**: Un raggio a fusione entro 4 esagoni: 30 danni a una nave, un nido o dei nativi; su una colonia nemica 25 danni e 2 edifici distrutti. Rivela i settori attorno al bersaglio. | 4 esagoni | 2 turni |
+| **Car' Orbitale** | Agenzia Spaziale Russa | 95 | 13 | 9 | 2 | 4 | 380 Crediti, 460 Metalli, 70 Terre rare, 150 Energia, 110 Scienza | **Zar Bomba**: Una testata colossale su un settore entro 3 esagoni: rade al suolo le colonie nemiche nel settore e in quelli attorno (resta il modulo di comando), annienta nativi e nidi e fa 15 danni a ogni nave nemica. | 3 esagoni | 4 turni |
+| **Drago di Giada** | Agenzia Spaziale Cinese | 85 | 13 | 8 | 3 | 4 | 400 Crediti, 400 Metalli, 70 Terre rare, 150 Energia, 120 Scienza | **Grande Muraglia stellare**: Ripara del tutto le tue navi e le tue colonie entro 3 esagoni e per 2 turni dà alle colonie +5 difesa e +6 guarnigione. | su di sé, raggio 3 | 3 turni |
+
+- Le capacità si usano dal riquadro «Arma segreta» nel pannello della nave. Pioggia orbitale, Raggio di Prometeo e Zar Bomba contano come l'attacco del turno.
+- La **Pioggia orbitale** lascia le colonie con almeno 1 punto di integrità: per prenderle servono poi un attacco o un'invasione.
+- La **Zar Bomba** colpisce il settore bersaglio e i 6 attorno: ogni colonia nemica perde tutti gli edifici tranne il modulo di comando.
+- Il **Drago di Giada** ripara anche, a ogni turno, le tue navi nel suo settore e in quelli vicini.
+- Anche l'intelligenza artificiale prepara la sua arma segreta nelle partite lunghe e la usa appena ha un bersaglio.
+
+![Arma segreta nello spazioporto](docs/screenshots/27-arma-segreta.jpg)
+
+![Zar Bomba](docs/screenshots/28-zar-bomba.jpg)
 
 ## 17. Carte
 

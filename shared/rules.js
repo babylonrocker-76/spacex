@@ -81,6 +81,8 @@
     out.push({ ok: st.port >= need, t: `Spazioporto di livello ${need}` + (st.port ? ` (qui: ${st.port})` : '') });
     if (sd.tech) out.push({ ok: (pl.techs || []).includes(sd.tech), t: `Ricerca «${D.TECHS[sd.tech].n}»` });
     for (const b in sd.req || {}) if (b !== 'port') out.push({ ok: (st.blv[b] || 0) >= sd.req[b], t: `${D.BUILD[b].n}${sd.req[b] > 1 ? ' di livello ' + sd.req[b] : ''} su questo pianeta` });
+    if (sd.fac) { const f = D.FACTIONS.find(x => x.id === sd.fac); out.unshift({ ok: R.faction(pl).id === sd.fac, t: `Arma segreta di ${f.name}` }); }
+    if (sd.allTech) { const n = Object.keys(D.TECHS).length, h = Object.keys(D.TECHS).filter(t => (pl.techs || []).includes(t)).length; out.push({ ok: h >= n, t: `Tutte le ricerche completate (${h}/${n})` }); }
     if (sd.unique) out.push({ ok: !hasUnique, t: 'Una sola per giocatore' });
     return out;
   };

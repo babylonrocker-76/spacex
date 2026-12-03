@@ -1082,3 +1082,10 @@ button.big{font-size:18px;min-height:58px;padding:12px 26px;border-radius:12px}
 @media (max-width:700px){.invgrid{grid-template-columns:1fr}}
 #turnInfo .vmode{font-size:11px;color:var(--mut);padding:2px 8px;border:1px solid var(--line);border-radius:999px;white-space:nowrap}
 @media (max-width:1100px){#turnInfo .vmode{display:none}}
+/* armi segrete (v2.8) */
+.supfx.rain .supbeam{background:repeating-linear-gradient(90deg,#fff 0 10px,transparent 10px 22px);box-shadow:0 0 14px #7ff0ff;height:4px}
+.supfx.lance .supbeam{height:10px;margin-top:-5px;background:linear-gradient(90deg,#fff,#b8f3ff 30%,#5b8cff);box-shadow:0 0 24px #9fd0ff,0 0 60px #5b8cff}
+.supfx.tsar .supboom{width:180px;height:180px;margin-top:-90px;right:6%;background:radial-gradient(circle,#fff 0,#ffe08a 20%,#ff5a2a 50%,rgba(120,20,10,0) 72%)}
+.supfx.dragon{background:radial-gradient(ellipse at 50% 50%,rgba(80,230,160,.25),transparent 65%),#060914}
+.supfx.dragon .supbeam{left:8%;right:8%;height:70%;top:15%;margin-top:0;border-radius:14px;background:transparent;border:3px solid #6fffc0;box-shadow:0 0 22px #6fffc0 inset,0 0 22px #6fffc0}
+.supfx.dragon .supboom{display:none}
