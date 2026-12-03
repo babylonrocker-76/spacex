@@ -432,6 +432,7 @@ function followRoute(g, u) {
   if (!path) { report(g, u.s, `${D.SHIPS[u.type].n}: rotta verso ${destName} bloccata, nave ferma.`); delete u.dest; return; }
   let best = null;
   for (const st of path) if (st.c <= u.mp) best = st;
+  if (!best && path.length && u.mp >= 1) best = { k: path[0].k, c: u.mp };
   if (best) {
     const [q, r] = best.k.split(',').map(Number);
     u.mp -= best.c; u.q = q; u.r = r;
@@ -462,6 +463,7 @@ function followSquadRoute(g, grp) {
   if (!path) { report(g, lead.s, `Squadra: rotta verso ${destName} bloccata, squadra ferma.`); grp.forEach(x => delete x.dest); return; }
   let best = null;
   for (const st of path) if (st.c <= budget) best = st;
+  if (!best && path.length && budget >= 1) best = { k: path[0].k, c: budget };
   if (best) { const [q, r] = best.k.split(',').map(Number); grp.forEach(x => { x.mp -= best.c; x.q = q; x.r = r; }); }
   if (lead.q === lead.dest.q && lead.r === lead.dest.r) { grp.forEach(x => delete x.dest); report(g, lead.s, `Squadra: arrivo a ${destName}.`); }
 }
@@ -610,7 +612,9 @@ function reachable(g, u) {
       const k = key(nq, nr);
       const h = g.hexes[k];
       if (!passable(g, h, u.s)) continue;
-      const nc = c + (h.neb && !hasMod(u, 'sail') ? 2 : 1);
+      let nc = c + (h.neb && !hasMod(u, 'sail') ? 2 : 1);
+      // con almeno un passo si entra sempre in un settore adiacente, anche in una nebulosa (consuma tutti i passi)
+      if (c === 0 && u.mp >= 1) nc = Math.min(nc, u.mp);
       if (nc > u.mp) continue;
       if (res.has(k) && res.get(k) <= nc) continue;
       res.set(k, nc);
@@ -825,7 +829,7 @@ function damageTarget(g, s, h, tg, dmg, attacker) {
     const os = orbitFleet(g, h, owner);
     let ret = Math.floor(st.def / 2) + st.ret + Math.min(6, Math.ceil(os.atk / 3));
     if (attacker && attacker.s >= 0 && modFx(attacker, 'emp')) ret = 0;
-    else if (ret > 0 && st.ion && attacker && attacker.s >= 0 && g.units.includes(attacker)) attacker.mp = 0;
+    else if (ret > 0 && st.ion && attacker && attacker.s >= 0 && g.units.includes(attacker) && !(g._grp && g._grp.has(attacker))) attacker.mp = 0;
     if (p.col.hp <= 0 && (p.col.mods || []).includes('chrono')) { p.col.hp = 1; report(g, owner, `Lo Scudo temporale ha salvato la colonia su ${p.name}.`); return ret; }
     if (p.col.hp <= 0) {
       if (s >= 0 && attacker && D.SHIPS[attacker.type] && D.SHIPS[attacker.type].conquer) {
@@ -989,6 +993,7 @@ function doSquadAttack(g, grp, h) {
       retTo = { id: victim.id, name: unitName(victim) };
       victim.hp -= ret;
       if (victim.hp <= 0) { killUnit(g, victim); log(g, `${unitName(victim)} di ${nameOf(g, s)} è andato perduto.`, s); }
+      else if (tg.kind === 'colony' && h.obj && h.obj.col && R.colonyStats(h.obj, R.faction(g.players[h.obj.owner])).ion && !grp.some(x => modFx(x, 'emp'))) victim.mp = 0;
     }
     const mAfter = grp.map(x => ({ id: x.id, hp: g.units.includes(x) ? Math.max(0, x.hp) : 0, dead: !g.units.includes(x) }));
     const attAfter = Object.assign({}, att, { members: mAfter, hp: mAfter.reduce((t, m) => t + m.hp, 0), dead: mAfter.every(m => m.dead) });

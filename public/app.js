@@ -382,7 +382,11 @@
         ${stat('move', 'Movimento', `${mp} / ${mpm}`)}
         ${stat('atk', 'Potenza di fuoco', armed.length ? `${ready.length} tir${ready.length === 1 ? 'o' : 'i'} · attacco ${armed.reduce((a, u) => a + u.atk, 0)}` : 'nessuna')}
         ${stat('eye', 'Posizione', esc(placeName(lead.q, lead.r)))}
-      </div>`;
+      </div>${(() => {
+        const slow = grp.filter(u => u.mp <= 0), fast = grp.filter(u => u.mp > 0);
+        if (!myTurn() || !slow.length || !fast.length) return '';
+        return `<p class="hint warn">La squadra si muove alla velocità della nave più lenta: ${esc(slow.map(u => D.SHIPS[u.type].n).join(', '))} ${slow.length === 1 ? 'è ferma' : 'sono ferme'} e ${slow.length === 1 ? 'blocca' : 'bloccano'} le altre.</p><div class="actions">${btn('dropslow', `Lascia indietro ${slow.length === 1 ? 'la nave ferma' : 'le ' + slow.length + ' navi ferme'}`, 'move', 'primary')}</div>`;
+      })()}`;
   }
 
   function unitCard(su) {
@@ -657,6 +661,13 @@
     if (a === 'attacksolo') { const h = V.hexes[ui.sel]; act('attack', { unit: su, q: h.q, r: h.r, solo: true }); return; }
     if (a === 'sqform') { act('squad', { unit: su, op: 'form' }); return; }
     if (a === 'sqleave') { act('squad', { unit: su, op: 'leave' }); return; }
+    if (a === 'dropslow') {
+      const u0 = unitById(su), grp = V.units.filter(x => x.s === V.you && x.sq === u0.sq && x.q === u0.q && x.r === u0.r);
+      const slow = grp.filter(x => x.mp <= 0), fast = grp.filter(x => x.mp > 0);
+      ui.selUnit = fast[0].id;
+      slow.reduce((p, x) => p.then(() => act('squad', { unit: x.id, op: 'leave' })), Promise.resolve());
+      return;
+    }
     if (a === 'sqdisband') { act('squad', { unit: su, op: 'disband' }); return; }
     if (a === 'repair') { act('repair', { unit: su }); return; }
     if (a === 'upgrade') { act('upgrade', { unit: su, up: ds.up }); return; }
@@ -711,7 +722,8 @@
         if (!h) continue;
         if (h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) continue;
         if (V.units.some(x => x.q === nq && x.r === nr && x.s !== V.you)) continue;
-        const nc = c + (h.neb && !(u.mods || []).includes('sail') ? 2 : 1);
+        let nc = c + (h.neb && !(u.mods || []).includes('sail') ? 2 : 1);
+        if (c === 0 && u.mp >= 1) nc = Math.min(nc, u.mp);
         if (nc > u.mp || (res.has(k) && res.get(k) <= nc)) continue;
         res.set(k, nc); q.push([nq, nr, nc]);
       }
@@ -1132,7 +1144,12 @@
     const su = ui.selUnit && unitById(ui.selUnit);
     if (!su || su.s !== V.you) { onMapClick(wx, wy); return; }
     if (!myTurn()) { toast('Non è il tuo turno.'); return; }
-    if (k === key(su.q, su.r)) { ui.sel = k; renderPanel(); return; }
+    if (k === key(su.q, su.r)) {
+      // clic destro sulla nave stessa: annulla il viaggio in corso
+      const grp = su.sq ? V.units.filter(x => x.s === V.you && x.sq === su.sq && x.q === su.q && x.r === su.r) : [su];
+      if (grp.some(x => x.dest)) { act('route', { unit: su.id, cancel: true }); toast(grp.length > 1 ? 'Viaggio della squadra annullato.' : 'Viaggio annullato.'); }
+      ui.sel = k; renderPanel(); return;
+    }
     if (hostilesIn(h).length && dist(su, h) <= 1 && su.atk > 0) {
       ui.sel = k;
       act('attack', { unit: su.id, q: h.q, r: h.r });

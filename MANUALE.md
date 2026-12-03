@@ -204,6 +204,8 @@ I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che pos
 
 - **Selezionare (clic sinistro):** clicca una tua nave o squadra. Cliccando di nuovo lo stesso settore passi alla nave successiva lì. Il clic sinistro **non muove mai** le navi: puoi cliccare pianeti e nemici per vederne i dettagli senza rischiare spostamenti. Un clic su uno spazio vuoto o il tasto **Esc** deselezionano.
 - **Dare un ordine (clic destro):** con una nave selezionata, clic destro su un esagono evidenziato per muoverla subito, su un nemico vicino per attaccarlo (con tutta la squadra, se è in squadra), su un esagono lontano per impostare una **rotta**: la nave la segue da sola per più turni e sulla mappa vedi il percorso e il turno di arrivo. I puntini sotto la nave sono i passi rimasti. Senza nave selezionata il clic destro seleziona come il sinistro.
+- **Annullare un viaggio:** clic destro sulla nave (o sulla squadra) stessa, oppure il pulsante **«Annulla»** accanto alla rotta nel pannello.
+- **Nebulose:** costano 2 passi, ma una nave con almeno un passo può sempre entrare in un settore vicino, consumando tutti i passi. Così anche le navi lente come la Sfera Nera non restano mai intrappolate.
 - **Doppio clic:** seleziona l'oggetto del settore (pianeta, luna, campo di asteroidi, nido) lasciando la nave. Su una tua colonia apre direttamente la superficie con i suoi edifici.
 - **Telefono e tablet:** tocco per selezionare, **tocco lungo** per dare l'ordine. Restano anche i pulsanti del pannello, come **«Invia qui la nave»** e **«Attacca»**.
 - **Prossima nave** (tasto **N**) seleziona la prossima nave o squadra che può ancora muovere.
@@ -216,7 +218,8 @@ I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che pos
 Più navi tue nello stesso settore possono formare una **squadra** dal pannello della nave.
 
 - **Sulla mappa** la squadra è un unico segnalino a scudo esagonale con le navi in formazione a V, il numero di navi, l'etichetta «SQUADRA n», la barra dello scafo totale e i passi rimasti.
-- **Movimento:** selezionando la squadra la muovi tutta insieme, alla velocità della nave più lenta. Le rotte lunghe valgono per tutta la squadra.
+- **Movimento:** selezionando la squadra la muovi tutta insieme, alla velocità della nave più lenta. Le rotte lunghe valgono per tutta la squadra. Se una nave resta senza passi (per esempio colpita dal Cannone ionico) il pannello lo segnala e con **«Lascia indietro la nave ferma»** il resto della squadra riparte.
+- **Cannone ionico:** contro una squadra immobilizza solo la nave colpita dal contrattacco, non tutte quelle che hanno sparato.
 - **Attacco di squadra:** spara **ogni nave armata** che non ha ancora attaccato, ognuna con il proprio dado contro la difesa del bersaglio. I danni si sommano e il fuoco si ferma appena il bersaglio è distrutto. Il pannello del combattimento mostra un tiro per ogni nave e le schede di tutti i membri.
 - **Contrattacco:** se sopravvive, il bersaglio risponde una sola volta, contro la nave più robusta della squadra. Il Cannone al plasma di quella nave impedisce la risposta.
 - **Attacco singolo:** con «Attacca solo con la nave selezionata» fai fuoco con una sola nave.
@@ -745,6 +748,7 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 | **Clic sinistro** | seleziona nave, squadra o settore (non muove mai) |
 | **Clic destro** su un esagono | muove, attacca o imposta la rotta della nave o squadra selezionata |
 | **Doppio clic** | seleziona l'oggetto del settore; sulla tua colonia apre la superficie |
+| **Clic destro** sulla nave selezionata | annulla il suo viaggio |
 | **Esc** | deseleziona |
 | **Rotellina** | zoom della mappa, dell'albero delle ricerche e della superficie del pianeta |
 
