@@ -1285,7 +1285,7 @@
     if (TT.init) return; TT.init = true;
     const v = $('#ttView');
     v.addEventListener('wheel', e => { e.preventDefault(); const r = v.getBoundingClientRect(); ttZoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-    v.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; TT.drag = { x: e.clientX, y: e.clientY, ox: TT.x, oy: TT.y }; TT.moved = false; v.classList.add('grab'); });
+    v.addEventListener('pointerdown', e => { TT.moved = false; if (e.target.closest('button:not(.ttn)')) return; TT.drag = { x: e.clientX, y: e.clientY, ox: TT.x, oy: TT.y }; TT.moved = false; v.classList.add('grab'); });
     addEventListener('pointermove', e => { if (!TT.drag) return; const dx = e.clientX - TT.drag.x, dy = e.clientY - TT.drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) TT.moved = true; TT.x = TT.drag.ox + dx; TT.y = TT.drag.oy + dy; ttApply(); });
     addEventListener('pointerup', () => { TT.drag = null; v.classList.remove('grab'); });
     $('#ttIn').onclick = () => ttZoom(1.2); $('#ttOut').onclick = () => ttZoom(1 / 1.2); $('#ttFit').onclick = ttFit;
