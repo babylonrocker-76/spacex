@@ -1,12 +1,53 @@
-# Dominio Profondo
+<div align="center">
 
-Gioco multigiocatore (fino a 4 giocatori, ognuno nel proprio browser) di esplorazione e conquista dello spazio profondo, basato su carte. Quattro fazioni: SpaceX, NASA, Agenzia Spaziale Russa, Agenzia Spaziale Cinese.
+# ✦ DOMINIO PROFONDO ✦
+
+### *Oltre l'ultima stella c'è ancora spazio per sognare.*
+
+![Mappa di gioco](docs/screenshots/04-mappa-e-colonia.jpg)
+
+**Strategia spaziale a turni · da 1 a 4 comandanti · nel browser, senza installare nulla**
+
+`versione 2.9` · `4 fazioni` · `26 navi` · `32 edifici` · `19 ricerche` · `56 carte`
+
+</div>
+
+---
+
+> *Anno 2187. La Terra è un punto azzurro nello specchietto retrovisore.*
+> *Quattro potenze hanno acceso i motori nello stesso istante, puntando verso lo stesso buio.*
+> *Là fuori ci sono mondi che nessuno ha mai nominato, nebulose che cantano sulle frequenze radio, nidi alieni che non dormono mai.*
+> *E una sola domanda: chi avrà il coraggio di andare più lontano?*
+
+Scegli la tua bandiera e lanciati nel **Dominio Profondo**: una galassia a esagoni che rinasce diversa a ogni partita, dove ogni settore inesplorato può nascondere un pianeta di cristalli, il relitto di una flotta perduta o qualcosa che ti stava aspettando.
+
+🚀 **SpaceX** corre più veloce di tutti, con razzi riutilizzabili e il ritmo di una startup.<br>
+🔭 **NASA** guarda più lontano, perché la scienza viene prima di tutto.<br>
+🛡️ **Agenzia Spaziale Russa** costruisce colonie che non cadono mai.<br>
+🐉 **Agenzia Spaziale Cinese** pianifica per secoli e costruisce in massa.
+
+## ✦ Il viaggio
+
+- **Esplora l'ignoto.** Galassie piccole, medie o grandi fino a 817 settori, con pianeti, lune, nebulose, campi di asteroidi, relitti e rovine di civiltà scomparse.
+- **Fonda nuovi mondi.** Atterra, esplora la superficie zona per zona e costruisci miniere, biodomi, laboratori e spazioporti adatti al terreno e al sottosuolo di ogni pianeta, potenziandoli fino al livello III.
+- **Inventa il futuro.** Un albero tecnologico da attraversare con lo zoom, dalla geotermia al motore iperspaziale.
+- **Arma la tua flotta.** 26 navi, dai caccia alle corazzate, dalla fanteria da sbarco ai mech Titano, ognuna con i suoi turni di varo nel cantiere navale.
+- **Combatti tra le stelle.** Dadi, squadre, appoggio dall'orbita, assedi, invasioni di terra, difese planetarie, alieni e nativi.
+- **Scatena l'impossibile.** Il Distruttore Iperstellare riduce in polvere una luna. E ogni fazione custodisce un'**arma segreta finale** che si accende solo quando hai conquistato tutta la conoscenza: Ares Omega, Lancia di Prometeo, Car' Orbitale e Drago di Giada.
+- **Vinci a modo tuo.** Corsa ai 180 punti dominio, oppure annientamento totale: resta in piedi solo l'ultima fazione.
+
+Gioca con gli amici, ognuno dal proprio browser con un codice di 5 lettere, oppure contro l'intelligenza artificiale. Musica ed effetti sonori nascono dal vivo mentre la galassia scorre.
+
+> **Accendi i motori. L'orizzonte è solo l'inizio.**
+
+<details>
+<summary><b>Tutte le funzioni, in dettaglio</b></summary>
 
 Versione 2.9. Tra le funzioni: comandi da strategia in tempo reale (clic sinistro seleziona, clic destro muove o attacca, doppio clic seleziona l'oggetto del settore), condizioni di vittoria a scelta (standard o annientamento totale) e galassia piccola, media o grande, mappa a esagoni generata a ogni partita, colonie con superficie esplorabile e schede dettagliate degli edifici, albero tecnologico con zoom e trascinamento, edifici potenziabili fino al livello III, difese planetarie specializzate (batterie antinave, bunker, caserme, silos missilistici, cannoni ionici), 26 navi tra guerra, civili, industriali e forze di terra sbloccate dal livello dello spazioporto, cantiere navale con tempi di varo diversi per ogni nave, invasioni di terra con fanteria, mezzi corazzati e mech, navi in orbita che appoggiano attacchi e difese senza consumare azioni, zoom della superficie dei pianeti, la super nave Distruttore Iperstellare (disintegratore lunare, bombardamento atomico, salto iperspaziale), un'arma segreta finale per ogni fazione (Ares Omega, Lancia di Prometeo, Car' Orbitale, Drago di Giada), navi ammiraglie grandi quasi un esagono sulla mappa, mazzo di carte e carte speciali, combattimenti con dadi e pannello animato, squadre di navi che si muovono e attaccano insieme, estrazione mineraria, spazioporti con riparazioni e potenziamenti, alieni e nativi, intelligenza artificiale per i posti liberi, musica ed effetti sonori generati nel browser.
 
-## Schermate
+</details>
 
-![Mappa di gioco](docs/screenshots/04-mappa-e-colonia.jpg)
+## Schermate
 
 | | |
 | --- | --- |
