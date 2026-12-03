@@ -452,6 +452,10 @@ In una colonia con **Spazioporto** puoi:
 | **Missili penetranti** | Balistica orbitale | 22 Crediti, 18 Metalli, 3 Terre rare | Ignorano le difese della colonia nel tiro di difesa. |
 | **Testate EMP** | Armi ioniche | 24 Crediti, 20 Metalli, 4 Terre rare | La colonia colpita non risponde al fuoco. |
 
+### Schede di dettaglio
+
+Ogni nave del cantiere ha un piccolo pulsante **i** (oppure clicca il nome o l'immagine): si apre una scheda grande con statistiche, turni di varo, caratteristiche (assedio, forza d'invasione, estrazione...), capacità speciali, costo confrontato con le tue risorse e requisiti sul pianeta selezionato. Lo stesso pulsante c'è su carte in mano e al mercato, carte speciali, potenziamenti e moduli installati. La scheda si chiude con la ×, con **Esc** o cliccando fuori, e il pulsante **i** non gioca la carta né ordina la nave.
+
 ### Il cantiere navale
 
 ![Cantiere navale](docs/screenshots/22-cantiere-navale.jpg)

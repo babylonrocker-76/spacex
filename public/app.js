@@ -259,12 +259,94 @@
     return `<button class="card" style="--tc:${tc}" data-i="${o.i}" ${o.disabled ? 'disabled' : ''} title="${esc(c.n + ': ' + c.d)}">
       <div class="art">${c.fac ? G.emblem(D.FACTIONS.findIndex(f => f.id === c.fac), 34) : G.glyph(c.t)}</div>
       <span class="cp" data-v="${c.cp}">${c.cp}</span><span class="ct">${esc(c.fac ? 'Fazione' : c.t)}</span>
+      <span class="ibtn" data-info="card:${id}" title="Dettagli">i</span>
       <div class="cn">${esc(c.n)}</div><div class="cd">${esc(c.d)}</div>
       ${o.price !== undefined ? `<div class="price">${o.price} scienza</div>` : o.i !== undefined && myTurn() ? '<span class="x" title="Scarta">scarta</span>' : ''}
     </button>`;
   }
 
-  // ---------- primi passi (guida nel gioco) ----------
+  // ---------- finestra di dettaglio: navi, carte, carte speciali, potenziamenti ----------
+  function infoPortStats() {
+    const h = ui.sel && V.hexes[ui.sel];
+    const cand = h && h.obj && h.obj.owner === V.you && h.obj.col ? [h] : Object.values(V.hexes).filter(x => x.obj && x.obj.owner === V.you && x.obj.col);
+    let best = null;
+    for (const x of cand) { const st = colSt(x.obj); if (!best || st.port > best.st.port) best = { h: x, st }; }
+    return best;
+  }
+  function infoShip(sid) {
+    const sd = D.SHIPS[sid], p = me(), col = myFac().color;
+    const cls = sd.secret ? 'Arma segreta' : D.SHIP_CLS[D.shipCls(sid)];
+    const bt = D.shipTime(sid, R.faction(p));
+    const cost = R.shipCost(sid, p, p.totals ? p.totals.factories : 0);
+    const ps = infoPortStats();
+    const queued = Object.values(V.hexes).some(h => h.obj && h.obj.owner === V.you && h.obj.col && (h.obj.col.yard || []).some(x => x.ship === sid));
+    const reqs = ps ? R.shipReqs(sid, ps.st, p, V.units.some(u => u.s === V.you && u.type === sid) || queued) : [];
+    const RN = ['', 'I', 'II', 'III'];
+    const feats = [];
+    if (sd.gatk) feats.push(['colony', 'Forza d\'invasione', sd.gatk + (sd.sup ? ` · +${sd.sup} a ogni altra truppa` : '')]);
+    if (sd.siege) feats.push(['nuke', 'Assedio', `danni ×${sd.siege} contro colonie, nidi e nativi`]);
+    if (sd.orbit) feats.push(['atk', 'Appoggio dall\'orbita', `+${sd.orbit} alle invasioni`]);
+    if (sd.conquer) feats.push(['atk', 'Conquista', 'può prendere le colonie nemiche']);
+    if (sd.colonizer) feats.push(['colony', 'Colonizzazione', sd.ark ? 'fonda una colonia già attrezzata' : 'fonda nuove colonie']);
+    if (sd.mine) feats.push(['mine', 'Estrazione', `resa ×${sd.mine} dagli asteroidi`]);
+    if (sd.nebula) feats.push(['en', 'Nebulose', 'raccoglie energia e scienza nelle nebulose']);
+    if (sd.trade) feats.push(['cr', 'Commercio', `+${sd.trade} crediti a turno`]);
+    if (sd.heal) feats.push(['hull', 'Riparazioni', `+${sd.heal} scafo a turno alle navi vicine`]);
+    if (sd.yard) feats.push(['build', 'Cantiere mobile', 'un cantiere in più sulla colonia dove si trova']);
+    if (sd.unique) feats.push(['star', 'Unica', 'una sola per giocatore']);
+    const abil = (sd.abil || []).map(a => { const A = D.ABIL[a]; return `<div class="iab">${IC(a === 'annihilate' ? 'moon' : a === 'hyper' ? 'warp' : a)}<div><b>${esc(A.n)}</b><small>${A.self ? 'su di sé, raggio 3' : A.range > 50 ? 'tutta la galassia esplorata' : 'portata ' + A.range + ' esagoni'} · ricarica ${A.cd} turni</small><p>${esc(A.d)}</p></div></div>`; }).join('');
+    return `<div class="ihead"><img class="ibig" src="${G.shipURL({ type: sid }, col)}" alt=""><div><small class="eyebrow">${esc(cls)}${sd.fac ? ' · ' + esc(D.FACTIONS.find(f => f.id === sd.fac).name) : ''}</small><h2>${esc(sd.n)}</h2><p>${esc(sd.d)}</p>
+      <div class="itags"><span class="lvb l${sd.port || 1}">spazioporto ${RN[sd.port || 1]}</span>${sd.tech ? `<span class="lvb">${esc(D.TECHS[sd.tech].n)}</span>` : ''}${sd.req && sd.req.barracks ? `<span class="lvb">caserma ${RN[sd.req.barracks]}</span>` : ''}</div></div></div>
+      <div class="stats istats">${stat('hull', 'Scafo', sd.hp)}${stat('atk', 'Attacco', sd.atk || 'nessuno')}${stat('def', 'Difesa', sd.def)}${stat('move', 'Movimento', sd.mp)}${stat('eye', 'Vista', sd.vis || 1)}${stat('hourglass', 'Turni di varo', bt)}${stat('star', 'Slot moduli', D.shipSlots(sid))}</div>
+      ${feats.length ? `<h4>Caratteristiche</h4><div class="ifeat">${feats.map(([i, a, b]) => `<div>${IC(i)}<span><b>${esc(a)}</b><small>${esc(b)}</small></span></div>`).join('')}</div>` : ''}
+      ${abil ? `<h4>Capacità speciali</h4>${abil}` : ''}
+      <h4>Costo</h4><div class="icost">${Object.entries(cost).map(([k, v]) => `<span class="${(p.res[k] || 0) >= v ? '' : 'noc'}">${resIcon(k)}<b>${v}</b> ${esc(D.RES_NAME[k])}<small>hai ${Math.floor(p.res[k] || 0)}</small></span>`).join('')}</div>
+      ${reqs.length ? `<h4>Requisiti${ps ? ' su ' + esc(ps.h.obj.name) : ''}</h4><ul class="reqs">${reqs.map(x => `<li class="${x.ok ? 'ok' : 'no'}">${IC(x.ok ? 'check' : 'x')}${esc(x.t)}</li>`).join('')}</ul>` : ''}`;
+  }
+  function infoCard(id) {
+    const c = D.CARDS[id], p = me();
+    const fac = c.fac ? D.FACTIONS.find(f => f.id === c.fac) : null;
+    const inDeck = D.START_DECK.filter(x => x === id).length;
+    const where = fac ? `Carta esclusiva di ${fac.name}` : inDeck ? `Mazzo iniziale (${inDeck} ${inDeck === 1 ? 'copia' : 'copie'})${D.MARKET_POOL.includes(id) ? ', si compra anche al mercato' : ''}` : 'Si compra al mercato';
+    const have = (p.handCards || []).filter(x => x === id).length;
+    return `<div class="ihead icardh"><div class="icardwrap">${cardHTML(id, {}).replace('<span class="ibtn"', '<span hidden class="ibtn"')}</div><div><small class="eyebrow">Carta · ${esc(fac ? 'Fazione' : c.t)}</small><h2>${esc(c.n)}</h2><p class="ibig-d">${esc(c.d)}</p></div></div>
+      <div class="stats istats">${stat('star', 'Punti Comando', c.cp)}${c.price !== undefined ? stat('sci', 'Prezzo al mercato', c.price + ' scienza') : ''}${stat('fleet', 'In mano ora', have)}${stat('research', 'Dove si trova', esc(where))}</div>
+      <p class="hint">Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocare la carta.</p>`;
+  }
+  function infoSpecial(id) {
+    const sp = D.SPECIALS[id], rr = D.RARITY[sp.rar];
+    const slotTxt = { ship: 'Si installa su una nave, nei suoi slot per i moduli.', colony: 'Si installa su una colonia: un protocollo per colonia.', doctrine: `Vale per tutto l'impero: fino a ${D.DOCTRINE_SLOTS} dottrine attive.` }[sp.slot];
+    const fx = Object.entries(sp.fx || {}).map(([k, v]) => `<span class="tag">${esc(k)} ${typeof v === 'number' && v > 0 ? '+' + v : v}</span>`).join('');
+    return `<div class="ihead"><div class="ispw">${spCard(id).replace('<i class="ibtn"', '<i hidden class="ibtn"')}</div><div><small class="eyebrow" style="color:${rr.col}">${esc(D.SLOT_NAME[sp.slot])} · ${esc(rr.n)}</small><h2>${esc(sp.n)}</h2><p class="ibig-d">${esc(sp.d)}</p></div></div>
+      <div class="stats istats">${stat('star', 'Rarità', `<span style="color:${rr.col}">${esc(rr.n)}</span> · probabilità ${rr.w}%`)}${stat('build', 'Dove si equipaggia', esc(slotTxt))}${sp.armed ? stat('atk', 'Limite', 'solo navi armate') : ''}</div>
+      <p class="hint">Le carte speciali si trovano nei relitti, nelle rovine aliene, distruggendo i nidi o con il Laboratorio prototipi, e si equipaggiano dal pulsante «Speciali».</p>`;
+  }
+  function infoUpgrade(id) {
+    const up = D.UPGRADES[id], p = me(), ok = (p.techs || []).includes(up.tech);
+    return `<div class="ihead"><span class="ibigic">${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><div><small class="eyebrow">Potenziamento di nave · spazioporto</small><h2>${esc(up.n)}</h2><p class="ibig-d">${esc(up.d)}</p></div></div>
+      <div class="stats istats">${stat('research', 'Ricerca richiesta', `${esc(D.TECHS[up.tech].n)} ${ok ? '✓' : '(da fare)'}`)}${stat('fleet', 'Navi', up.armed ? 'solo navi armate' : 'tutte le navi')}</div>
+      <h4>Costo</h4><div class="icost">${Object.entries(up.cost).map(([k, v]) => `<span class="${(p.res[k] || 0) >= v ? '' : 'noc'}">${resIcon(k)}<b>${v}</b> ${esc(D.RES_NAME[k])}<small>hai ${Math.floor(p.res[k] || 0)}</small></span>`).join('')}</div>
+      <p class="hint">Si installa una sola volta per nave, quando la nave è ferma su una tua colonia con spazioporto.</p>`;
+  }
+  function openInfo(ref) {
+    const [kind, id] = ref.split(':');
+    const body = kind === 'ship' && D.SHIPS[id] ? infoShip(id) : kind === 'card' && D.CARDS[id] ? infoCard(id) : kind === 'sp' && D.SPECIALS[id] ? infoSpecial(id) : kind === 'up' && D.UPGRADES[id] ? infoUpgrade(id) : '';
+    if (!body) return;
+    $('#infoBox').innerHTML = `<button class="iclose" data-iclose aria-label="Chiudi">✕</button>` + body;
+    $('#info').classList.remove('hidden');
+  }
+  const closeInfo = () => $('#info').classList.add('hidden');
+  // fase di cattura: il clic su «i» non gioca la carta e non ordina la nave
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-info]');
+    if (!t || t.closest('#infoBox')) return;
+    e.preventDefault(); e.stopPropagation();
+    openInfo(t.dataset.info);
+  }, true);
+  $('#info').addEventListener('click', e => { if (e.target.id === 'info' || e.target.closest('[data-iclose]')) closeInfo(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#info').classList.contains('hidden')) { e.stopImmediatePropagation(); closeInfo(); } }, true);
+
+
   const tutKey = () => 'dp-tut-' + (sess && sess.code);
   let tut = {};
   function loadTut() { try { tut = JSON.parse(localStorage.getItem(tutKey()) || '{}'); } catch (e) { tut = {}; } }
@@ -406,8 +488,8 @@
         ${stat('atk', 'Attacco', su.atk ? su.atk + (su.attacked ? ' (usato)' : '') : 'nessuno')}
         ${stat('eye', 'Posizione', esc(placeName(su.q, su.r)))}
       </div>
-      ${(su.mods || []).length ? `<h4>Moduli installati ${su.mods.length}/${D.shipSlots(su.type)}</h4><div class="tags">${su.mods.map(m => `<span class="tag" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}</span>`).join('')}</div>` : `<p class="hint">Slot moduli liberi: ${D.shipSlots(su.type)}. Equipaggiali da «Speciali».</p>`}
-      ${(su.up || []).length ? `<h4>Potenziamenti</h4><div class="tags">${su.up.map(m => `<span class="tag up">${esc(D.UPGRADES[m].n)}</span>`).join('')}</div>` : ''}`;
+      ${(su.mods || []).length ? `<h4>Moduli installati ${su.mods.length}/${D.shipSlots(su.type)}</h4><div class="tags">${su.mods.map(m => `<span class="tag ilink" data-info="sp:${m}" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}</span>`).join('')}</div>` : `<p class="hint">Slot moduli liberi: ${D.shipSlots(su.type)}. Equipaggiali da «Speciali».</p>`}
+      ${(su.up || []).length ? `<h4>Potenziamenti</h4><div class="tags">${su.up.map(m => `<span class="tag up ilink" data-info="up:${m}">${esc(D.UPGRADES[m].n)}</span>`).join('')}</div>` : ''}`;
     html += `<div class="actions">${acts.join('')}<button class="pbtn ghost" data-a="deselect">${IC('x')}<span>Deseleziona</span></button></div>`;
     if (su.dest) {
       const dk = key(su.dest.q, su.dest.r), tt = turnsTo(su, dk);
@@ -473,7 +555,7 @@
       const have = (su.up || []).includes(id), unlocked = techs.includes(up.tech), armedOk = !up.armed || su.atk > 0;
       const ok = unlocked && armedOk && !have && R.canAfford(p.res, up.cost);
       const status = have ? '<span class="tag up">installato</span>' : !unlocked ? `<span class="lock">richiede «${esc(D.TECHS[up.tech].n)}»</span>` : !armedOk ? '<span class="lock">solo navi armate</span>' : `<button class="small" data-a="upgrade" data-up="${id}" ${ok && myTurn() ? '' : 'disabled'}>Installa</button>`;
-      body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b>${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span>${status}</div>`;
+      body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b class="ilink" data-info="up:${id}">${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span><span class="ibtn" data-info="up:${id}" title="Dettagli">i</span>${status}</div>`;
     }
     return card(`Spazioporto di ${esc(o.name)}`, 'build', body, 'yard');
   }
@@ -493,7 +575,7 @@
       const lvl = sd.port || 1;
       const stats = `<span class="shst">${IC('hull')}${sd.hp}</span><span class="shst">${IC('atk')}${sd.atk}</span><span class="shst">${IC('def')}${sd.def}</span><span class="shst">${IC('move')}${sd.mp}</span>${sd.gatk ? `<span class="shst gk" title="Forza d'invasione">${IC('colony')}${sd.gatk}${sd.sup ? ' +' + sd.sup : ''}</span>` : ''}<span class="shst bt" title="Turni di costruzione">${IC('hourglass')}${bt}</span>`;
       const miss = reqs.filter(x => !x.ok);
-      return `<div class="shrow ${reqOk ? '' : 'locked'} ${sd.super || sd.secret ? 'super' : ''}"><img src="${G.shipURL({ type: sid }, col)}" alt=""><div class="shb"><div class="shh"><b>${esc(sd.n)}</b><span class="lvb l${lvl}">porto ${ROMAN[lvl]}</span>${sd.secret ? '<span class="lvb uq">arma segreta</span>' : sd.unique ? '<span class="lvb uq">unica</span>' : ''}</div><div class="shs">${stats}</div><small>${esc(sd.d)}</small>
+      return `<div class="shrow ${reqOk ? '' : 'locked'} ${sd.super || sd.secret ? 'super' : ''}"><img class="ilink" data-info="ship:${sid}" src="${G.shipURL({ type: sid }, col)}" alt=""><div class="shb"><div class="shh"><b class="ilink" data-info="ship:${sid}">${esc(sd.n)}</b><span class="ibtn" data-info="ship:${sid}" title="Dettagli">i</span><span class="lvb l${lvl}">porto ${ROMAN[lvl]}</span>${sd.secret ? '<span class="lvb uq">arma segreta</span>' : sd.unique ? '<span class="lvb uq">unica</span>' : ''}</div><div class="shs">${stats}</div><small>${esc(sd.d)}</small>
         ${sd.super || sd.secret ? `<ul class="reqs">${reqs.map(x => `<li class="${x.ok ? 'ok' : 'no'}">${IC(x.ok ? 'check' : 'x')}${esc(x.t)}</li>`).join('')}</ul>` : miss.length ? `<small class="noc">Serve: ${esc(miss.map(x => x.t).join(', '))}</small>` : ''}
         <small class="cost ${afford ? '' : 'noc'}">${esc(R.costText(cost))}</small></div><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Ordina<small>${bt} turn${bt === 1 ? 'o' : 'i'}</small></button></div>`;
     };
@@ -601,7 +683,7 @@
         const q = o.tiles.filter(t => t.c).sort((a, b) => a.c.o - b.c.o);
         html += card('La tua colonia', 'colony', `
           <div class="stats">${stat('def', 'Integrità', `${o.col.hp}/${st.maxhp}`, `<span class="bar"><i style="width:${Math.min(100, o.col.hp / st.maxhp * 100)}%"></i></span>`)}${stat('hull', 'Difesa', st.def)}${stat('build', 'Edifici', st.buildings)}${stat('store', 'Stoccaggio', '+' + st.store)}</div>
-          <h4>Protocollo coloniale</h4>${(o.col.mods || []).length ? `<div class="tags">${o.col.mods.map(m => `<span class="tag" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}: ${esc(D.SPECIALS[m].d)}</span>`).join('')}</div>` : '<p class="hint">Slot libero: equipaggia un protocollo da «Speciali».</p>'}
+          <h4>Protocollo coloniale</h4>${(o.col.mods || []).length ? `<div class="tags">${o.col.mods.map(m => `<span class="tag ilink" data-info="sp:${m}" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}: ${esc(D.SPECIALS[m].d)}</span>`).join('')}</div>` : '<p class="hint">Slot libero: equipaggia un protocollo da «Speciali».</p>'}
           <h4>Produzione per turno</h4>
           <div class="prod">${D.RES.map(r => `<span class="${st.net[r.k] < 0 ? 'neg' : st.net[r.k] > 0 ? 'pos' : ''}" title="${esc(r.n)}">${resIcon(r.k)}${st.net[r.k] >= 0 ? '+' : ''}${st.net[r.k]}</span>`).join('')}</div>
           <h4>Cantiere ${Math.min(q.length, st.slots)}/${st.slots}</h4>
@@ -1216,7 +1298,7 @@
   const SP_ICON = { warp: 'move', railgun: 'atk', graphene: 'hull', holo: 'eye', drone: 'salvage', swarm: 'eye', plasma: 'atk', nanorep: 'def', sonic: 'mine', sail: 'route', vorrheart: 'alien', jump: 'next', elevator: 'build', biocore: 'food', dome: 'def', databank: 'sci', foundry: 'met', exchange: 'cr', zeropoint: 'en', chrono: 'hourglass', scoutdoc: 'fleet', hive: 'star', archive: 'store', xenopact: 'alien', wareco: 'cr', chronometry: 'hourglass' };
   function spCard(id, foot) {
     const sp = D.SPECIALS[id], rr = D.RARITY[sp.rar];
-    return `<div class="scard r-${sp.rar}" style="--rc:${rr.col}"><div class="sc-top"><span class="sc-ic">${G.icon(SP_ICON[id] || 'star')}</span><span><small>${esc(D.SLOT_NAME[sp.slot])} · ${esc(rr.n)}</small><b>${esc(sp.n)}</b></span></div><p>${esc(sp.d)}</p>${foot || ''}</div>`;
+    return `<div class="scard r-${sp.rar}" style="--rc:${rr.col}"><div class="sc-top"><span class="sc-ic">${G.icon(SP_ICON[id] || 'star')}</span><span><small>${esc(D.SLOT_NAME[sp.slot])} · ${esc(rr.n)}</small><b>${esc(sp.n)}</b></span><i class="ibtn" data-info="sp:${id}" title="Dettagli">i</i></div><p>${esc(sp.d)}</p>${foot || ''}</div>`;
   }
   function spTargets(id) {
     const sp = D.SPECIALS[id];
