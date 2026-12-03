@@ -1,0 +1,10 @@
+{
+  "name": "dominio-profondo",
+  "version": "2.5.0",
+  "description": "Gioco multigiocatore di esplorazione e conquista spaziale a carte",
+  "main": "server/server.js",
+  "scripts": { "start": "node server/server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

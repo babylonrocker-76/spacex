@@ -1,0 +1,1819 @@
+// Client del gioco: connessione al server, lobby, mappa, pannello, carte, superficie.
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const { key, dist, neighbors } = D;
+  const { SQ3, TAU } = G;
+  const HS = 46; // dimensione esagono sulla mappa
+
+  let sess = null;
+  try { sess = JSON.parse(sessionStorage.getItem('dp-session') || 'null'); } catch (e) { sess = null; }
+  let V = null, es = null, errCount = 0;
+  const ui = { sel: null, selUnit: null, cam: { x: 0, y: 0, z: 1 }, placed: false, surf: null, surfTile: null, reach: null, overShown: false, anim: new Map(), prev: new Map() };
+
+  // ---------- rete ----------
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: 'Errore di rete.' }));
+    if (!r.ok) throw new Error(j.error || 'Errore.');
+    return j;
+  }
+  function saveSess() { try { sessionStorage.setItem('dp-session', JSON.stringify(sess)); } catch (e) { /* ignora */ } }
+  const TUT_OF = { move: 'move', play: 'card', build: 'build', explore: 'explore', salvage: 'salvage', colonize: 'colony', research: 'research', endTurn: 'end' };
+  function act(type, extra) {
+    return post('/api/act', { code: sess.code, token: sess.token, type, ...extra })
+      .then(() => { if (TUT_OF[type]) { mark(TUT_OF[type]); if (V && V.players) renderPanel(); } })
+      .catch(e => toast(e.message, true));
+  }
+  function connect() {
+    if (es) es.close();
+    es = new EventSource(`/api/stream?code=${encodeURIComponent(sess.code)}&token=${encodeURIComponent(sess.token)}`);
+    loadTut();
+    es.onmessage = e => { errCount = 0; onView(JSON.parse(e.data)); };
+    es.onerror = () => {
+      if (++errCount > 6) {
+        es.close(); es = null; sess = null; saveSess();
+        toast('Partita non più disponibile sul server.', true);
+        show('home');
+      }
+    };
+    history.replaceState(null, '', '#' + sess.code);
+  }
+
+  let toastT = 0;
+  function toast(msg, err) {
+    const t = $('#toast');
+    t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3200);
+  }
+  function show(id) {
+    for (const s of ['home', 'lobby', 'game']) $('#' + s).classList.toggle('hidden', s !== id);
+    $('#bg').style.display = id === 'game' ? 'none' : '';
+  }
+
+  // ---------- home ----------
+  try { $('#name').value = localStorage.getItem('dp-name') || ''; } catch (e) { /* ignora */ }
+  const hashCode = location.hash.slice(1).toUpperCase();
+  if (hashCode && (!sess || sess.code !== hashCode)) $('#joinCode').value = hashCode;
+  const myName = () => { const n = $('#name').value.trim() || 'Comandante'; try { localStorage.setItem('dp-name', n); } catch (e) { /* ignora */ } return n; };
+  $('#btnCreate').onclick = async () => {
+    try { const r = await post('/api/create', { name: myName() }); sess = { code: r.code, token: r.token }; saveSess(); connect(); } catch (e) { toast(e.message, true); }
+  };
+  $('#btnJoin').onclick = async () => {
+    const code = $('#joinCode').value.trim().toUpperCase();
+    if (!code) return toast('Inserisci il codice della partita.', true);
+    try { const r = await post('/api/join', { code, name: myName() }); sess = { code: r.code, token: r.token }; saveSess(); connect(); } catch (e) { toast(e.message, true); }
+  };
+  $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnJoin').click(); });
+
+  // ---------- lobby ----------
+  function lobbyCall(action, extra) { return post('/api/lobby', { code: sess.code, token: sess.token, action, ...extra }).catch(e => toast(e.message, true)); }
+  // navi grandi disegnate al volo per home e lobby
+  const bigShipCache = new Map();
+  function bigShip(type, col, size) {
+    const k = type + col + size;
+    if (!bigShipCache.has(k)) {
+      const c = document.createElement('canvas'); c.width = c.height = size * 2;
+      const x = c.getContext('2d'); x.scale(2, 2);
+      G.drawShip(x, size / 2, size / 2, size * 0.6, { type }, col, 0);
+      bigShipCache.set(k, c.toDataURL());
+    }
+    return bigShipCache.get(k);
+  }
+  const FAC_SHIP = ['scout', 'cruiser', 'cruiser', 'colony'];
+  $('#heroFacs').innerHTML = D.FACTIONS.map((f, i) => `<div class="hf" style="--c:${f.color}"><img src="${bigShip(FAC_SHIP[i], f.color, 120)}" alt=""><span>${G.emblem(i, 22)}${esc(f.name.replace('Agenzia Spaziale ', ''))}</span></div>`).join('');
+
+  function renderLobby() {
+    show('lobby');
+    const me = V.seats[V.you];
+    const isHost = me && me.host;
+    $('#lobbyCode').textContent = V.code;
+    const slots = V.seats.map((s, i) => {
+      const f = D.FACTIONS[s.fid];
+      const sel = isHost && s.ai ? `<select data-aifac="${i}" aria-label="Fazione IA">${D.FACTIONS.map((x, j) => `<option value="${j}" ${j === s.fid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '';
+      const st = s.ai ? 'IA' : s.online ? 'Collegato' : 'Non collegato';
+      return `<div class="seat ${i === V.you ? 'me' : ''}" style="--c:${f.color}"><span class="sn">Posto ${i + 1}</span><div class="semb">${G.emblem(s.fid, 44)}</div><div class="who"><b>${esc(s.name)}${i === V.you ? ' <em>tu</em>' : ''}</b><span class="sfac">${esc(f.name)}</span><span class="badges"><i class="${s.ai ? 'ai' : s.online ? 'on' : 'off'}">${st}</i>${s.host ? '<i class="host">Host</i>' : ''}</span>${sel}</div>${isHost && !s.host ? `<button class="small danger" data-rm="${i}">Rimuovi</button>` : ''}</div>`;
+    });
+    for (let i = V.seats.length; i < 4; i++) slots.push(`<div class="seat empty"><span class="sn">Posto ${i + 1}</span><div class="semb">+</div><div class="who"><b>Posto libero</b><span class="sfac">Invita un amico con il codice${isHost ? ' o aggiungi l\'IA' : ''}</span></div>${isHost ? '<button class="small" data-addai="1">Aggiungi IA</button>' : ''}</div>`);
+    $('#seats').innerHTML = slots.join('');
+    $('#factionPick').innerHTML = D.FACTIONS.map((f, i) => {
+      const owners = V.seats.filter(s => s.fid === i), mine = me && me.fid === i;
+      return `<button class="fcard ${mine ? 'mine' : ''}" style="--c:${f.color}" data-fid="${i}" aria-pressed="${mine}">
+        ${mine ? '<span class="ribbon">La tua fazione</span>' : ''}
+        <div class="fart"><img class="fship" src="${bigShip(FAC_SHIP[i], f.color, 160)}" alt=""><span class="femb">${G.emblem(i, 56)}</span></div>
+        <h4>${esc(f.name)}</h4>
+        <p class="motto">«${esc(f.motto)}»</p>
+        <div class="fsec good">Punti di forza</div>
+        <ul>${f.pros.map(p => `<li class="pro">${IC('check')}<span>${esc(p)}</span></li>`).join('')}</ul>
+        <div class="fsec bad">Punti deboli</div>
+        <ul>${f.cons.map(p => `<li class="con">${IC('x')}<span>${esc(p)}</span></li>`).join('')}</ul>
+        <div class="fsec">Carte esclusive</div>
+        <div class="fcards">${f.cards.map(c => `<span title="${esc(D.CARDS[c].d || '')}">${esc(D.CARDS[c].n)}</span>`).join('')}</div>
+        <div class="taken ${owners.length ? 'yes' : ''}">${owners.length ? 'Scelta da ' + owners.map(o => esc(o.name)).join(', ') : 'Libera: clicca per sceglierla'}</div>
+      </button>`;
+    }).join('');
+    $('#btnAddAI').style.display = isHost && V.seats.length < 4 ? '' : 'none';
+    $('#btnStart').style.display = isHost ? '' : 'none';
+    $('#lobbyNote').textContent = isHost ? `${V.seats.length} su 4 posti occupati. Puoi avviare anche da solo contro l'IA.` : 'In attesa che l\'host avvii la partita.';
+    document.querySelectorAll('[data-fid]').forEach(b => b.onclick = () => lobbyCall('faction', { fid: +b.dataset.fid }));
+    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => lobbyCall('remove', { seat: +b.dataset.rm }));
+    document.querySelectorAll('[data-addai]').forEach(b => b.onclick = () => lobbyCall('addAI'));
+    document.querySelectorAll('[data-aifac]').forEach(s => s.onchange = () => lobbyCall('faction', { fid: +s.value, seat: +s.dataset.aifac }));
+  }
+  $('#btnAddAI').onclick = () => lobbyCall('addAI');
+  $('#btnStart').onclick = () => lobbyCall('start');
+  $('#btnCopy').onclick = async () => {
+    const link = location.origin + '/#' + V.code;
+    try { await navigator.clipboard.writeText(link); toast('Link copiato: ' + link); } catch (e) { toast('Condividi questo link: ' + link); }
+  };
+
+  // ---------- stato di gioco ----------
+  const me = () => V.players[V.you];
+  const myFac = () => D.FACTIONS[me().fid];
+  const myTurn = () => V.phase === 'play' && V.cur === V.you;
+  const unitById = id => V.units.find(u => u.id === id);
+  const hexPos = (q, r) => [HS * SQ3 * (q + r / 2), HS * 1.5 * r];
+  const facColor = s => (s < 0 ? '#ff4f6a' : D.FACTIONS[V.seats[s].fid].color);
+
+  function onView(v) {
+    const prevPhase = V && V.phase;
+    // animazioni di movimento
+    if (V && V.units) {
+      const now = performance.now();
+      for (const u of v.units) {
+        const p = ui.prev.get(u.id);
+        if (p && (p[0] !== u.q || p[1] !== u.r)) ui.anim.set(u.id, { from: hexPos(p[0], p[1]), t: now });
+      }
+    }
+    V = v;
+    ui.prev = new Map((V.units || []).map(u => [u.id, [u.q, u.r]]));
+    if (V.phase === 'lobby') return renderLobby();
+    show('game');
+    if (prevPhase === 'lobby' || !ui.placed) { requestAnimationFrame(() => { centerOn(me().capital, 0.95); }); ui.placed = true; }
+    const su = ui.selUnit && unitById(ui.selUnit);
+    if (!su || su.s !== V.you) ui.selUnit = null;
+    computeReach();
+    renderGame();
+  }
+
+  // ---------- interfaccia di gioco ----------
+  function renderGame() {
+    const p = me(), f = myFac();
+    document.documentElement.style.setProperty('--fc', f.color);
+    $('#myFaction').textContent = f.name;
+    const net = p.totals.net, cap = p.totals.store;
+    $('#resBar').innerHTML = D.RES.map(r => {
+      const n = net[r.k] || 0;
+      const capped = D.CAPPED.includes(r.k);
+      return `<span class="r" title="${esc(r.n)}${capped ? ' (massimo ' + cap + ')' : ''}: ${n >= 0 ? '+' : ''}${n} a turno"><span class="ri" style="color:${r.c}">${G.icon(r.k)}</span><span class="rv"><b class="num">${Math.floor(p.res[r.k])}</b><small class="${n < 0 ? 'neg' : n > 0 ? 'pos' : ''}">${n >= 0 ? '+' : ''}${n}</small><em>${esc(r.n)}</em></span></span>`;
+    }).join('');
+    const curSeat = V.seats[V.cur];
+    $('#turnInfo').innerHTML = `<span class="tn">Turno <b>${V.turn}</b></span>` + (myTurn() ? '<span class="who me">Tocca a te</span>' : `<span class="who">Tocca a <b>${esc(curSeat.name)}</b></span>`);
+    $('#btnEnd').disabled = !myTurn();
+    // segnale sonoro quando tocca a te (non al primo caricamento della pagina)
+    const tk = V.phase === 'play' && myTurn() ? V.turn : null;
+    if (tk !== null && ui.turnSfx !== undefined && ui.turnSfx !== tk) { sfx('turn'); setTimeout(() => sfx('income'), 650); }
+    ui.turnSfx = tk === null && ui.turnSfx !== undefined ? null : tk;
+    renderActions();
+    if (myTurn() && p.report && p.report.length && ui.reportTurn !== V.turn) {
+      ui.reportTurn = V.turn;
+      $('#reportList').innerHTML = p.report.map(r => `<li>${esc(r)}</li>`).join('');
+      $('#report').classList.remove('hidden');
+    }
+    if (!myTurn()) $('#report').classList.add('hidden');
+    $('#scores').innerHTML = V.players.map((pl, i) => `<div class="${i === V.cur ? 'cur' : ''}" style="--c:${D.FACTIONS[pl.fid].color}">${G.emblem(pl.fid, 16)}<span>${esc(V.seats[i].name)}</span><b class="num">${pl.score}</b><span class="off">${pl.colonies} col. · ${pl.ships} navi${pl.alive ? '' : ' · eliminata'}${!V.seats[i].online && !V.seats[i].ai ? ' · offline' : ''}</span></div>`).join('');
+    const wb = $('#waitBanner');
+    if (V.phase === 'play' && !myTurn()) {
+      wb.classList.remove('hidden');
+      const amHost = V.seats[V.you].host;
+      wb.innerHTML = `In attesa di ${esc(curSeat.name)}…${amHost && !curSeat.online ? ' <button class="small" id="btnForce">Salta il suo turno</button>' : ''}`;
+      const bf = $('#btnForce'); if (bf) bf.onclick = () => act('forceEnd');
+    } else wb.classList.add('hidden');
+    $('#log').innerHTML = V.log.slice(-40).map(l => `<p><span>T${l.t}</span>${esc(l.msg)}</p>`).join('');
+    $('#log').scrollTop = 1e6;
+    renderPanel();
+    renderHand();
+    if (!$('#market').classList.contains('hidden')) renderMarket();
+    if (!$('#research').classList.contains('hidden')) renderResearch();
+    if (!$('#special').classList.contains('hidden')) renderSpecial();
+    const nSp = (p.specials || []).length;
+    $('#btnSpecial').textContent = nSp ? `Speciali (${nSp})` : 'Speciali';
+    $('#btnSpecial').classList.toggle('glow', nSp > 0);
+    if (ui.surf) renderSurface();
+    checkEvents();
+    if (V.phase === 'over' && !ui.overShown) { ui.overShown = true; renderOver(); }
+  }
+
+  // riquadro "Cosa puoi fare": azioni rimaste nel turno
+  function renderActions() {
+    const p = me(), mine = myTurn();
+    const ships = V.units.filter(u => u.s === V.you);
+    const ready = ships.filter(u => u.mp > 0);
+    const idle = mine ? idleShips().length : 0;
+    let freeOrd = 0, totOrd = 0, exp = 0, cols = 0;
+    for (const h of Object.values(V.hexes)) {
+      const o = h.obj;
+      if (!o || o.owner !== V.you || !o.tiles || !o.col) continue;
+      cols++;
+      const st = R.colonyStats(o, myFac());
+      const used = o.col.ord && o.col.ord.t === V.turn ? o.col.ord.n : 0;
+      totOrd += st.slots; freeOrd += Math.max(0, st.slots - used);
+      if (o.col.exp !== V.turn) exp++;
+    }
+    const cpMax = p.totals.cpMax;
+    $('#actTitle').textContent = mine ? 'Cosa puoi ancora fare in questo turno' : 'Il prossimo turno avrai';
+    const pips = (n, max) => `<span class="bigpips">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+    const row = (ic, label, val, hint, extra) => `<div class="arow" title="${esc(hint)}"><span class="ai">${G.icon(ic)}</span><span class="al">${label}<small>${esc(hint)}</small></span><span class="av">${val}</span>${extra || ''}</div>`;
+    const cpNow = mine ? p.cp : cpMax;
+    $('#actBox').innerHTML =
+      row('build', 'Punti Comando', `${pips(cpNow, cpMax)}<b class="num">${cpNow}/${cpMax}</b>`, 'per giocare le carte') +
+      row('move', 'Navi che possono muoversi', `<b class="num">${mine ? ready.length : ships.length}/${ships.length}</b>`, 'puntini sotto la nave = passi',
+        mine ? `<button id="btnNext" class="small" ${idle ? '' : 'disabled'} title="Seleziona la prossima nave ferma (tasto N)">Prossima${idle ? ' (' + idle + ')' : ''}</button>` : '') +
+      row('colony', 'Ordini di costruzione', `<b class="num">${mine ? freeOrd : totOrd}/${totOrd}</b>`, '1 per cantiere, per colonia') +
+      row('planet', 'Spedizioni in superficie', `<b class="num">${mine ? exp : cols}/${cols}</b>`, 'rivelano zone da costruire');
+    const bn = $('#btnNext'); if (bn) bn.onclick = nextShip;
+  }
+
+  function renderHand() {
+    const p = me();
+    $('#deckInfo').innerHTML = `mano ${p.handCards.length}/${p.totals.handSize} · mazzo ${p.deck} · scarti ${p.discard}`;
+    $('#hand').innerHTML = p.handCards.map((id, i) => cardHTML(id, { i, disabled: !myTurn() || p.cp < D.CARDS[id].cp })).join('') || '<p class="hint">Nessuna carta in mano.</p>';
+    document.querySelectorAll('#hand .card').forEach(el => {
+      el.onclick = e => {
+        if (e.target.closest('.x')) { act('discard', { i: +el.dataset.i }); return; }
+        act('play', { i: +el.dataset.i, unit: ui.selUnit, hex: ui.sel });
+      };
+    });
+  }
+  function cardHTML(id, o) {
+    const c = D.CARDS[id];
+    const tc = c.fac ? D.FACTIONS.find(f => f.id === c.fac).color : D.CARD_TYPES[c.t];
+    return `<button class="card" style="--tc:${tc}" data-i="${o.i}" ${o.disabled ? 'disabled' : ''} title="${esc(c.n + ': ' + c.d)}">
+      <div class="art">${c.fac ? G.emblem(D.FACTIONS.findIndex(f => f.id === c.fac), 34) : G.glyph(c.t)}</div>
+      <span class="cp" data-v="${c.cp}">${c.cp}</span><span class="ct">${esc(c.fac ? 'Fazione' : c.t)}</span>
+      <div class="cn">${esc(c.n)}</div><div class="cd">${esc(c.d)}</div>
+      ${o.price !== undefined ? `<div class="price">${o.price} scienza</div>` : o.i !== undefined && myTurn() ? '<span class="x" title="Scarta">scarta</span>' : ''}
+    </button>`;
+  }
+
+  // ---------- primi passi (guida nel gioco) ----------
+  const tutKey = () => 'dp-tut-' + (sess && sess.code);
+  let tut = {};
+  function loadTut() { try { tut = JSON.parse(localStorage.getItem(tutKey()) || '{}'); } catch (e) { tut = {}; } }
+  function saveTut() { try { localStorage.setItem(tutKey(), JSON.stringify(tut)); } catch (e) { /* ignora */ } }
+  function mark(k) { if (tut[k]) return; tut[k] = 1; saveTut(); }
+  const STEPS = [
+    { k: 'select', t: 'Seleziona una nave', h: 'Clicca il tuo pianeta capitale (bandierina del tuo colore). Cliccalo di nuovo per passare da una nave all\'altra.' },
+    { k: 'move', t: 'Muovi una nave', h: 'Con una nave selezionata, clicca uno degli esagoni colorati con il puntino. Per andare più lontano clicca la destinazione e poi «Invia qui la nave» (o tasto destro): ci arriva da sola in più turni.' },
+    { k: 'card', t: 'Gioca una carta', h: 'Clicca una carta in basso. Il numero nel cerchio sono i Punti Comando che costa.' },
+    { k: 'salvage', t: 'Recupera un relitto', h: 'Porta l\'esploratore su un relitto (rottame grigio) e premi «Recupera il relitto» qui nel pannello.' },
+    { k: 'build', t: 'Costruisci un edificio', h: 'Clicca la capitale, poi «Apri la superficie». Clicca una zona esplorata e scegli un edificio: inizia con energia e metalli. Ogni edificio richiede qualche turno e ogni colonia ha un cantiere (di più con le fabbriche).' },
+    { k: 'explore', t: 'Esplora la superficie', h: 'Nella superficie clicca una zona con il punto interrogativo e invia una spedizione (3 energia).' },
+    { k: 'colony', t: 'Fonda una seconda colonia', h: 'Clicca la capitale finché è selezionata la Nave colonia: i mondi liberi si illuminano di verde e qui sotto compare l\'elenco dei più vicini. Portala sopra uno di essi e premi «Fonda colonia».' },
+    { k: 'research', t: 'Sblocca una ricerca', h: 'Apri «Ricerca» in alto e spendi scienza per sbloccare nuovi edifici (per esempio Industria pesante). La scienza arriva da laboratori e relitti.' },
+    { k: 'end', t: 'Chiudi il turno', h: 'Quando hai finito clicca «Fine turno». Gli avversari giocano, poi tocca agli alieni.' },
+  ];
+  function tutorialHTML() {
+    if (tut.hidden) return '';
+    const p = me();
+    if (p.stats.salvage > 0) mark('salvage');
+    if ((p.techs || []).length) mark('research');
+    if (p.colonies >= 2) mark('colony');
+    const done = STEPS.filter(x => tut[x.k]).length;
+    if (done === STEPS.length) return '';
+    const next = STEPS.find(x => !tut[x.k]);
+    return `<section class="pc tut"><div class="tut-h"><h3>${G.icon('check')}<span>Primi passi</span></h3><span class="mini">${done}/${STEPS.length}</span><button class="small ghost" data-a="tuthide">Nascondi</button></div>
+      <span class="bar"><i style="width:${done / STEPS.length * 100}%"></i></span>
+      <p class="now-t">Adesso: ${esc(next.t)}</p><p class="desc">${esc(next.h)}</p>
+      <details><summary>Tutti i passi</summary><ol>${STEPS.map(x => `<li class="${tut[x.k] ? 'ok' : x === next ? 'now' : ''}">${esc(x.t)}</li>`).join('')}</ol></details></section>`;
+  }
+
+  // ---------- pannello dettagli ----------
+  const richBar = (k, v) => `<span>${esc(D.RES_NAME[k])}</span><span class="bar" style="--bc:${D.RES.find(r => r.k === k).c}"><i style="width:${(v / 3) * 100}%"></i></span><span>${['Scarsa', 'Normale', 'Ricca', 'Abbondante'][v]}</span>`;
+  const hpBar = (hp, max, c) => `<span class="bar" style="--bc:${c || '#8fe07a'}"><i style="width:${Math.max(0, Math.min(100, (hp / max) * 100))}%"></i></span>`;
+
+  function hostilesIn(h) {
+    const out = [];
+    for (const u of V.units) if (u.q === h.q && u.r === h.r && u.s !== V.you) out.push(u.type === 'alien' ? D.ALIENS[u.race].n : D.SHIPS[u.type].n + ' di ' + V.seats[u.s].name);
+    if (h.obj && h.obj.kind === 'nest') out.push(h.obj.name);
+    if (h.obj && h.obj.natives) out.push(h.obj.natives.n);
+    if (h.obj && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== V.you && h.obj.col) out.push('la colonia di ' + V.seats[h.obj.owner].name);
+    return out;
+  }
+
+  // mondi dove si può fondare una colonia
+  const isFreeWorld = h => h && h.fog !== 2 && h.obj && (h.obj.kind === 'planet' || h.obj.kind === 'moon') && (h.obj.owner === null || h.obj.owner === undefined) && !h.obj.natives;
+  function colonyTargets(u) {
+    return Object.values(V.hexes).filter(isFreeWorld).map(h => ({ h, d: dist(h, u) })).sort((a, b) => a.d - b.d);
+  }
+  function colonyHelp(su) {
+    const list = colonyTargets(su).slice(0, 5);
+    const here = V.hexes[key(su.q, su.r)];
+    let html = `<section class="pc good"><h3>${G.icon('colony')}<span>Dove fondare una colonia</span></h3>`;
+    if (isFreeWorld(here)) html += `<p class="desc">Sei sopra <b>${esc(here.obj.name)}</b>: premi «Fonda colonia» qui sopra.</p>`;
+    else html += `<ol class="steps"><li>Scegli un mondo libero tra quelli cerchiati di verde sulla mappa (o qui sotto).</li><li>Clicca il mondo (o «Mostra» qui sotto) e poi «Invia qui la nave»: la nave ci arriva da sola, un tratto per turno.</li><li>Quando sei sopra il pianeta o satellite, premi «Fonda colonia».</li></ol>`;
+    if (list.length) html += `<div class="rows">${list.map(({ h, d }) => `<div class="row static"><img src="${G.bodyURL(h.obj)}" alt=""><span><b>${esc(h.obj.name)}</b><small>${h.obj.kind === 'moon' ? 'Satellite' : 'Pianeta'} ${esc(D.PTYPES[h.obj.ptype].n.toLowerCase())} · ${d} esagoni · circa ${Math.max(1, Math.ceil(d / Math.max(1, D.SHIPS.colony.mp + D.mod(myFac(), 'move'))))} turni</small></span><button class="small" data-a="goto" data-k="${key(h.q, h.r)}">Mostra</button></div>`).join('')}</div>`;
+    else html += `<p class="hint">Nessun mondo libero conosciuto: manda un esploratore a scoprirne altri.</p>`;
+    html += `<p class="hint">I mondi con il cerchio arancione hanno nativi ostili: prima vanno sconfitti o pacificati.</p></section>`;
+    return html;
+  }
+
+  // ---------- componenti del pannello ----------
+  const IC = G.icon;
+  const card = (title, icon, body, cls) => `<section class="pc ${cls || ''}"><h3>${IC(icon)}<span>${title}</span></h3>${body}</section>`;
+  const stat = (icon, label, value, extra) => `<div class="st">${IC(icon)}<span><small>${label}</small><b>${value}</b>${extra || ''}</span></div>`;
+  const btn = (a, label, icon, cls, attrs) => `<button class="pbtn ${cls || ''}" data-a="${a}" ${attrs || ''}>${icon ? IC(icon) : ''}<span>${label}</span></button>`;
+  const resIcon = k => `<span class="ri" style="color:${D.RES.find(r => r.k === k).c}">${IC(k)}</span>`;
+  const pips = v => `<span class="pips3">${[1, 2, 3].map(i => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</span>`;
+  const unitName = u => (u.type === 'alien' ? D.ALIENS[u.race].n : D.SHIPS[u.type].n);
+  const unitCol = u => (u.type === 'alien' ? D.ALIENS[u.race].col : facColor(u.s));
+  const placeName = (q, r) => { const h = V.hexes[key(q, r)]; return h && h.obj && h.obj.name ? h.obj.name : `settore ${q}, ${r}`; };
+
+  function renderPanel() {
+    const el = $('#panel');
+    const su = ui.selUnit && unitById(ui.selUnit);
+    // la selezione viene prima; la guida dei primi passi subito dopo
+    let html = su ? unitCard(su) + tutorialHTML() : tutorialHTML();
+    const h = ui.sel && V.hexes[ui.sel];
+    if (!h) html += overviewHTML();
+    else if (h.fog === 2) html += card('Settore inesplorato', 'eye', `<p class="desc">Nessun dato su questo settore. Manda un esploratore o usa la carta «Scansione profonda» per scoprire cosa contiene.</p>`);
+    else html += hexDetails(h, su);
+    el.innerHTML = html;
+    el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => panelAction(b.dataset.a, b.dataset));
+  }
+
+  const squadHere = su => (su && su.sq ? V.units.filter(x => x.s === su.s && x.sq === su.sq && x.q === su.q && x.r === su.r) : su ? [su] : []);
+  const squadImgCache = new Map();
+  function squadURL(tk, col) {
+    const lineup = [...tk].sort((a, b) => b.atk - a.atk || b.max - a.max).slice(0, 3);
+    const k = lineup.map(u => u.type).join() + col;
+    if (!squadImgCache.has(k)) {
+      const c = document.createElement('canvas'); c.width = c.height = 192;
+      const x = c.getContext('2d'); x.scale(2, 2);
+      const g = x.createRadialGradient(48, 48, 4, 48, 48, 46); g.addColorStop(0, '#26314a'); g.addColorStop(1, '#101727');
+      x.fillStyle = g; G.hexPath(x, 48, 48, 45); x.fill();
+      x.strokeStyle = col; x.lineWidth = 2.5; G.hexPath(x, 48, 48, 45); x.stroke();
+      x.strokeStyle = G.alpha(col, 0.4); x.lineWidth = 1; G.hexPath(x, 48, 48, 38); x.stroke();
+      const pos = [[48, 34, 19], [28, 60, 15], [68, 60, 15]];
+      lineup.forEach((u, i) => G.drawShip(x, pos[i][0], pos[i][1], pos[i][2], u, col, 0));
+      squadImgCache.set(k, c.toDataURL());
+    }
+    return squadImgCache.get(k);
+  }
+  function squadHero(grp) {
+    const lead = grp[0], col = facColor(lead.s);
+    const counts = {};
+    grp.forEach(u => { counts[u.type] = (counts[u.type] || 0) + 1; });
+    const comp = Object.entries(counts).map(([t, n]) => `${n} ${D.SHIPS[t].n.toLowerCase()}`).join(', ');
+    const hp = grp.reduce((a, u) => a + u.hp, 0), mx = grp.reduce((a, u) => a + u.max, 0);
+    const armed = grp.filter(u => u.atk > 0), ready = armed.filter(u => !u.attacked);
+    const mp = Math.min(...grp.map(u => u.mp)), mpm = Math.min(...grp.map(mpMax));
+    return `<div class="hero"><img src="${squadURL(grp, col)}" alt=""><div><small class="eyebrow">Squadra selezionata</small><h2>Squadra ${lead.sq} · ${grp.length} navi</h2><p class="kind">${esc(comp)}. Si muove e attacca come un'unica flotta.</p></div></div>
+      <div class="stats">
+        ${stat('hull', 'Scafo totale', `${hp}/${mx}`, `<span class="bar"><i style="width:${Math.min(100, hp / mx * 100)}%;background:${hp / mx > 0.5 ? 'var(--good)' : '#ffc23d'}"></i></span>`)}
+        ${stat('move', 'Movimento', `${mp} / ${mpm}`)}
+        ${stat('atk', 'Potenza di fuoco', armed.length ? `${ready.length} tir${ready.length === 1 ? 'o' : 'i'} · attacco ${armed.reduce((a, u) => a + u.atk, 0)}` : 'nessuna')}
+        ${stat('eye', 'Posizione', esc(placeName(lead.q, lead.r)))}
+      </div>`;
+  }
+
+  function unitCard(su) {
+    const sd = D.SHIPS[su.type];
+    const here = V.hexes[key(su.q, su.r)];
+    const acts = [];
+    if (myTurn()) {
+      if (su.type === 'colony' && here.obj && (here.obj.kind === 'planet' || here.obj.kind === 'moon') && here.obj.owner === null)
+        acts.push(btn('colonize', `Fonda colonia su ${esc(here.obj.name)}`, 'colony', 'primary big', here.obj.natives ? 'disabled title="Nativi ostili presenti"' : ''));
+      if (here.obj && here.obj.kind === 'wreck' && !su.acted) acts.push(btn('salvage', 'Recupera il relitto', 'salvage', 'primary'));
+    }
+    const grp = squadHere(su);
+    let html = grp.length > 1 ? squadHero(grp) : `<div class="hero"><img src="${G.shipURL(su, facColor(su.s))}" alt=""><div><small class="eyebrow">Nave selezionata</small><h2>${esc(sd.n)}</h2><p class="kind">${esc(sd.d)}</p></div></div>
+      <div class="stats">
+        ${stat('hull', 'Scafo', `${su.hp}/${su.max}`, `<span class="bar"><i style="width:${Math.min(100, su.hp / su.max * 100)}%;background:${su.hp / su.max > 0.5 ? 'var(--good)' : '#ffc23d'}"></i></span>`)}
+        ${stat('move', 'Movimento', `${su.mp} / ${mpMax(su)}`)}
+        ${stat('atk', 'Attacco', su.atk ? su.atk + (su.attacked ? ' (usato)' : '') : 'nessuno')}
+        ${stat('eye', 'Posizione', esc(placeName(su.q, su.r)))}
+      </div>
+      ${(su.mods || []).length ? `<h4>Moduli installati ${su.mods.length}/${D.shipSlots(su.type)}</h4><div class="tags">${su.mods.map(m => `<span class="tag" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}</span>`).join('')}</div>` : `<p class="hint">Slot moduli liberi: ${D.shipSlots(su.type)}. Equipaggiali da «Speciali».</p>`}
+      ${(su.up || []).length ? `<h4>Potenziamenti</h4><div class="tags">${su.up.map(m => `<span class="tag up">${esc(D.UPGRADES[m].n)}</span>`).join('')}</div>` : ''}`;
+    html += `<div class="actions">${acts.join('')}<button class="pbtn ghost" data-a="deselect">${IC('x')}<span>Deseleziona</span></button></div>`;
+    if (su.dest) {
+      const dk = key(su.dest.q, su.dest.r), tt = turnsTo(su, dk);
+      html += `<div class="note">${IC('route')}<span>In viaggio verso <b>${esc(placeName(su.dest.q, su.dest.r))}</b>${tt !== null ? `, arrivo ${tt <= 1 ? 'in questo turno' : 'tra ' + tt + ' turni'}` : ''}. Prosegue da sola a ogni turno.</span>${myTurn() ? '<button class="small" data-a="unroute">Annulla</button>' : ''}</div>`;
+    }
+    const tgtK = ui.sel;
+    if (myTurn() && (su.mods || []).includes('jump') && !su.jumped && tgtK && tgtK !== key(su.q, su.r) && V.hexes[tgtK].fog !== 2 && dist(su, V.hexes[tgtK]) <= 6)
+      html += `<div class="actions">${btn('jump', 'Salto quantico nell\'esagono selezionato', 'next', 'big')}</div>`;
+    if (myTurn() && tgtK && tgtK !== key(su.q, su.r) && !(ui.reach && ui.reach.has(tgtK)) && !(su.dest && tgtK === key(su.dest.q, su.dest.r))) {
+      const tt = turnsTo(su, tgtK);
+      html += tt === null ? `<div class="note warn">${IC('info')}<span>Nessun percorso verso l'esagono selezionato.</span></div>`
+        : `<div class="actions">${btn('route', `Invia qui ${grp.length > 1 ? 'la squadra' : 'la nave'} · ${tt} turn${tt === 1 ? 'o' : 'i'}`, 'route', 'primary big')}</div>`;
+    } else if (myTurn() && su.mp > 0 && !su.dest) {
+      html += `<p class="hint">${grp.length > 1 ? 'Clicca un esagono colorato per muovere subito tutta la squadra (alla velocità della nave più lenta), oppure un esagono lontano per impostare una rotta comune.' : 'Clicca un esagono colorato per muoverla subito, oppure un esagono lontano per impostare una rotta.'}</p>`;
+    }
+    html = `<section class="pc sel">${html}</section>`;
+    html += miningCard(su, here) + squadCard(su, here) + shipyardCard(su, here);
+    if (su.type === 'colony') html += colonyHelp(su);
+    return html;
+  }
+
+  function miningCard(su, here) {
+    const o = here.obj;
+    if (!o || o.kind !== 'asteroids') return '';
+    const y = D.mineYield(su, o), res = o.res || { met: 0, rare: 0 }, mx = o.resMax || res;
+    const turnsLeft = y.met > 0 ? Math.ceil(res.met / y.met) : 0;
+    const resBar = `<div class="mres"><span>Riserva del campo</span><span class="bar"><i style="width:${Math.max(0, res.met / mx.met * 100)}%;background:#c9a46a"></i></span><b>${res.met} metalli · ${res.rare} terre rare</b></div>`;
+    const yieldTxt = `+${y.met} metalli${y.rare ? ` e +${y.rare} terre rare` : ''} a turno`;
+    if (su.mining) {
+      return card('Estrazione in corso', 'mine', `<div class="mining-live"><div class="mprog"><i></i></div><p><b>${esc(D.SHIPS[su.type].n)}</b> sta estraendo da <b>${esc(o.name)}</b>: ${yieldTxt}. Il carico arriva all'inizio di ogni tuo turno.</p></div>
+        ${resBar}<p class="hint">Continua da sola finché il campo non si esaurisce (circa ${turnsLeft} turn${turnsLeft === 1 ? 'o' : 'i'})${su.mined ? `; finora ha estratto ${su.mined} metalli` : ''}. Se la muovi o le dai una rotta, l'estrazione si ferma.</p>
+        ${myTurn() ? `<div class="actions">${btn('minestop', 'Interrompi l\'estrazione', 'x')}</div>` : ''}`, 'mining');
+    }
+    return card('Campo di asteroidi', 'mine', `<p class="desc">Questa nave può estrarre ${yieldTxt}${su.type === 'miner' ? '' : ' (un cargo minerario rende molto di più e trova anche terre rare)'}.</p>${resBar}
+      <p class="hint">In modalità estrazione la nave resta impegnata per tutto il turno e poi continua da sola nei turni successivi, finché non le dai un altro ordine o il campo si esaurisce (circa ${turnsLeft} turni).</p>
+      ${myTurn() ? `<div class="actions">${btn('mine', 'Avvia l\'estrazione', 'mine', 'primary big', su.acted ? 'disabled title="La nave ha già agito in questo turno"' : '')}</div>` : ''}`, 'mining');
+  }
+  function squadCard(su, here) {
+    const mates = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && x.id !== su.id);
+    if (su.sq) {
+      const mem = V.units.filter(x => x.s === V.you && x.sq === su.sq);
+      const rows = mem.map(x => `<button class="row ${x.id === su.id ? 'cur' : ''}" data-a="focus" data-id="${x.id}"><img src="${G.shipURL(x, facColor(x.s))}" alt=""><span><b>${esc(D.SHIPS[x.type].n)}</b><small>${esc(placeName(x.q, x.r))} · scafo ${x.hp}/${x.max} · attacco ${x.atk} · mov. ${x.mp}</small></span></button>`).join('');
+      const armed = mem.filter(x => x.atk > 0).length;
+      return card(`Squadra ${su.sq} · ${mem.length} navi`, 'fleet', `<div class="rows">${rows}</div>
+        <p class="hint">Sulla mappa la squadra è un unico segnalino esagonale con il numero di navi. Si muove tutta insieme, alla velocità della più lenta, e segue la stessa rotta. In attacco spara ogni nave armata (${armed}), ognuna con il proprio dado; il contrattacco colpisce la nave più robusta.</p>
+        ${myTurn() ? `<div class="actions two">${btn('sqleave', 'Lascia la squadra', 'x')}${btn('sqdisband', 'Sciogli la squadra', 'x')}</div>` : ''}`, 'squad');
+    }
+    if (!mates.length || !myTurn()) return '';
+    return card('Squadra d\'attacco', 'fleet', `<p class="hint">In questo settore ci sono altre ${mates.length} tue navi. Riuniscile in una squadra: diventano un solo segnalino, si muovono insieme e in attacco sparano tutte, ognuna con il proprio dado.</p>
+      <div class="actions">${btn('sqform', `Forma una squadra con ${mates.length + 1} navi`, 'fleet', 'primary')}</div>`, 'squad');
+  }
+  function shipyardCard(su, here) {
+    const o = here.obj;
+    if (!o || o.owner !== V.you || !o.col || !o.tiles || !R.colonyStats(o, myFac()).port) return '';
+    const p = me(), techs = p.techs || [];
+    let body = '';
+    if (su.hp < su.max) {
+      const cost = D.repairCost(su), ok = R.canAfford(p.res, cost);
+      body += `<div class="yrow"><span>${IC('hull')}</span><span><b>Riparazione completa</b><small>scafo ${su.hp} → ${su.max} · ${esc(R.costText(cost))}</small></span><button class="small primary" data-a="repair" ${ok && myTurn() ? '' : 'disabled'}>Ripara</button></div>`;
+    } else body += `<p class="hint">Scafo integro: niente da riparare.</p>`;
+    body += '<h4>Potenziamenti</h4>';
+    for (const [id, up] of Object.entries(D.UPGRADES)) {
+      const have = (su.up || []).includes(id), unlocked = techs.includes(up.tech), armedOk = !up.armed || su.atk > 0;
+      const ok = unlocked && armedOk && !have && R.canAfford(p.res, up.cost);
+      const status = have ? '<span class="tag up">installato</span>' : !unlocked ? `<span class="lock">richiede «${esc(D.TECHS[up.tech].n)}»</span>` : !armedOk ? '<span class="lock">solo navi armate</span>' : `<button class="small" data-a="upgrade" data-up="${id}" ${ok && myTurn() ? '' : 'disabled'}>Installa</button>`;
+      body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b>${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span>${status}</div>`;
+    }
+    return card(`Spazioporto di ${esc(o.name)}`, 'build', body, 'yard');
+  }
+
+  function overviewHTML() {
+    const ships = V.units.filter(u => u.s === V.you);
+    const cols = Object.values(V.hexes).filter(h => h.obj && h.obj.owner === V.you && h.obj.tiles);
+    const fleet = ships.map(u => {
+      const status = u.mining ? 'In estrazione' : u.dest ? `In rotta verso ${esc(placeName(u.dest.q, u.dest.r))}` : myTurn() && u.mp > 0 ? `${u.mp} movimento disponibile` : 'Ha già mosso';
+      return `<button class="row" data-a="focus" data-id="${u.id}"><img src="${G.shipURL(u, facColor(u.s))}" alt=""><span><b>${esc(D.SHIPS[u.type].n)}</b><small>${esc(placeName(u.q, u.r))} · ${status}</small></span><span class="mini">${u.hp}/${u.max}</span></button>`;
+    }).join('') || '<p class="hint">Nessuna nave. Varane una dallo spazioporto di una colonia.</p>';
+    const colonies = cols.map(h => {
+      const st = R.colonyStats(h.obj, myFac());
+      return `<button class="row" data-a="gocol" data-k="${key(h.q, h.r)}"><img src="${G.bodyURL(h.obj)}" alt=""><span><b>${esc(h.obj.name)}</b><small>${st.buildings} edifici · cantieri ${Math.min(st.queue, st.slots)}/${st.slots}${st.queue ? '' : ' liberi'} · integrità ${h.obj.col.hp}/${st.maxhp}</small></span></button>`;
+    }).join('');
+    return card('La tua flotta', 'fleet', `<div class="rows">${fleet}</div>`) +
+      card('Le tue colonie', 'colony', `<div class="rows">${colonies}</div>`) +
+      `<p class="hint center">Clicca un esagono della mappa per vederne i dettagli.</p>`;
+  }
+
+  function hexDetails(h, su) {
+    const o = h.obj;
+    let html = '';
+    const units = V.units.filter(u => u.q === h.q && u.r === h.r);
+    const extraNotes = [];
+    if (h.neb && o) extraNotes.push('Dentro una nebulosa: il movimento costa doppio.');
+    if (h.fog === 1) extraNotes.push('Fuori dal raggio dei tuoi sensori: le navi presenti non sono visibili.');
+    const notes = extraNotes.map(n => `<div class="note">${IC('info')}<span>${n}</span></div>`).join('');
+    const hero = (img, eyebrow, title, kind, tag) => `<div class="hero">${img}<div><small class="eyebrow">${eyebrow}</small><h2>${title}</h2><p class="kind">${kind}</p>${tag || ''}</div></div>`;
+    if (!o) {
+      html += card(h.neb ? 'Nebulosa' : 'Spazio aperto', 'star', `<p class="desc">${h.neb ? 'Gas ionizzato e polveri: attraversarla costa il doppio del movimento.' : 'Vuoto interstellare: niente da raccogliere qui.'}</p><p class="hint">Settore ${h.q}, ${h.r}</p>${notes}`);
+    } else if (o.kind === 'planet' || o.kind === 'moon') {
+      const pt = D.PTYPES[o.ptype];
+      let tag = '';
+      if (o.owner !== null && o.owner !== undefined) { const f = D.FACTIONS[V.seats[o.owner].fid]; tag = `<span class="tag" style="border-color:${f.color};color:${f.color}">${o.owner === V.you ? 'Tua colonia' : 'Colonia di ' + esc(V.seats[o.owner].name)}</span>`; }
+      else if (o.natives) tag = `<span class="tag bad">Nativi ostili</span>`;
+      else tag = `<span class="tag good">Libero: colonizzabile</span>`;
+      const parent = o.parent && V.hexes[o.parent] && V.hexes[o.parent].obj;
+      html += `<section class="pc">${hero(`<img src="${G.bodyURL(o)}" alt="">`, o.kind === 'moon' ? 'Satellite' : 'Pianeta', esc(o.name), `${esc(pt.n)} · ${esc(D.SIZES[o.size].n.toLowerCase())}`, tag)}
+        <div class="stats">${stat('grav', 'Gravità', o.grav + ' g')}${stat('temp', 'Temperatura', o.temp + ' °C')}${stat('atmo', 'Atmosfera', esc(o.atmo))}${stat('zones', 'Zone', o.tiles ? o.tiles.length : o.nTiles)}${parent ? stat('orbit', 'Orbita', esc(parent.name)) : ''}</div>${notes}</section>`;
+      if (o.owner === V.you && o.tiles) {
+        const st = R.colonyStats(o, myFac());
+        const q = o.tiles.filter(t => t.c).sort((a, b) => a.c.o - b.c.o);
+        html += card('La tua colonia', 'colony', `
+          <div class="stats">${stat('def', 'Integrità', `${o.col.hp}/${st.maxhp}`, `<span class="bar"><i style="width:${Math.min(100, o.col.hp / st.maxhp * 100)}%"></i></span>`)}${stat('hull', 'Difesa', st.def)}${stat('build', 'Edifici', st.buildings)}${stat('store', 'Stoccaggio', '+' + st.store)}</div>
+          <h4>Protocollo coloniale</h4>${(o.col.mods || []).length ? `<div class="tags">${o.col.mods.map(m => `<span class="tag" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}: ${esc(D.SPECIALS[m].d)}</span>`).join('')}</div>` : '<p class="hint">Slot libero: equipaggia un protocollo da «Speciali».</p>'}
+          <h4>Produzione per turno</h4>
+          <div class="prod">${D.RES.map(r => `<span class="${st.net[r.k] < 0 ? 'neg' : st.net[r.k] > 0 ? 'pos' : ''}" title="${esc(r.n)}">${resIcon(r.k)}${st.net[r.k] >= 0 ? '+' : ''}${st.net[r.k]}</span>`).join('')}</div>
+          <h4>Cantiere ${Math.min(q.length, st.slots)}/${st.slots}</h4>
+          ${q.length ? `<div class="rows">${q.map((t, i) => `<div class="row static"><img src="${G.buildingURL(t.c.b, myFac().color)}" alt=""><span><b>${esc(D.BUILD[t.c.b].n)}</b><small>${i < st.slots ? (t.c.left === 1 ? 'Pronto al prossimo turno' : 'Mancano ' + t.c.left + ' turni') : 'In coda'}</small></span></div>`).join('')}</div>` : '<p class="hint">Nessuna costruzione in corso: apri la superficie per costruire.</p>'}
+          <div class="actions">${btn('surface', 'Apri la superficie', 'build', 'primary big')}</div>`);
+        if (st.port) {
+          html += card('Spazioporto', 'fleet', `<div class="rows">${Object.keys(D.SHIPS).map(sid => {
+            const cost = R.shipCost(sid, me(), me().totals.factories);
+            const ok = myTurn() && R.canAfford(me().res, cost);
+            return `<div class="row static"><img src="${G.shipURL({ type: sid }, myFac().color)}" alt=""><span><b>${esc(D.SHIPS[sid].n)}</b><small>${esc(D.SHIPS[sid].d)}</small><small class="cost">${esc(R.costText(cost))}</small></span><button class="small ${ok ? 'primary' : ''}" data-a="ship" data-ship="${sid}" ${ok ? '' : 'disabled'}>Vara</button></div>`;
+          }).join('')}</div>`);
+        }
+      } else if (o.owner !== null && o.owner !== undefined) {
+        html += card('Colonia straniera', 'def', `<div class="stats">${stat('build', 'Edifici', o.nBuild || 0)}${stat('def', 'Integrità', o.col ? o.col.hp : '?')}</div><p class="hint">Un incrociatore che ne azzera l'integrità la conquista.</p>`);
+      } else if (!o.natives) {
+        const cs = V.units.filter(u => u.s === V.you && u.type === 'colony');
+        html += card('Mondo libero', 'colony', `<p class="desc">Puoi fondare una colonia qui: porta sopra questo esagono una <b>Nave colonia</b> e premi «Fonda colonia».${cs.length ? '' : ' Non ne hai: varane una dallo spazioporto della capitale.'}</p>${cs.length ? `<div class="actions">${cs.map(u => btn('selcol', `Usa la nave colonia · ${dist(u, h)} esagoni`, 'route', 'primary', `data-id="${u.id}"`)).join('')}</div>` : ''}`, 'good');
+      }
+      if (o.natives) html += card(esc(o.natives.n) + ' · ostili', 'alien', `<p class="desc">${esc(o.natives.d)}</p><div class="stats">${stat('hull', 'Forza', `${o.natives.hp}/${o.natives.max}`, `<span class="bar"><i style="width:${o.natives.hp / o.natives.max * 100}%;background:#ff9a3c"></i></span>`)}</div><p class="hint">Impediscono la colonizzazione: attaccali con un incrociatore o usa la carta «Contatto xenologico».</p>`, 'bad');
+      html += card('Ricchezza del sottosuolo', 'mine', `<div class="richg">${['met', 'water', 'food', 'rare'].map(k => `<div>${resIcon(k)}<span>${esc(D.RES_NAME[k])}</span>${pips(o.rich[k])}<small>${['Scarsa', 'Normale', 'Ricca', 'Abbondante'][o.rich[k]]}</small></div>`).join('')}</div>`);
+      const cats = new Set();
+      for (const b in D.BUILD) if (Object.keys(pt.terr).some(t => D.canBuildOn(b, t, o.ptype))) cats.add(D.BUILD[b].cat);
+      html += card('Terreni e costruzioni', 'zones', `<div class="tags">${Object.keys(pt.terr).map(t => `<span class="tag"><i class="sw2" style="background:${D.TERR[t].c}"></i>${esc(D.TERR[t].n)}</span>`).join('')}</div><h4>Categorie di edifici possibili</h4><div class="tags">${D.BUILD_CATS.filter(c => cats.has(c)).map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div>${pt.gas ? '<p class="hint">Gigante gassoso: niente suolo, solo strutture fluttuanti.</p>' : ''}`);
+    } else if (o.kind === 'star') {
+      html += `<section class="pc">${hero(`<span class="heroic" style="color:#ffe08a">${IC('star')}</span>`, 'Stella', esc(o.name), esc(o.cls))}<p class="desc">Calore e radiazioni rendono il settore invalicabile per qualsiasi nave.</p>${notes}</section>`;
+    } else if (o.kind === 'wreck') {
+      html += `<section class="pc">${hero(`<span class="heroic">${IC('wreck')}</span>`, 'Relitto spaziale' + (o.alien ? ' alieno' : ''), esc(o.name), o.age ? `Alla deriva da circa ${o.age} anni` : 'Appena abbandonato')}<p class="desc">Una nave che si ferma qui può recuperare crediti, metalli, terre rare, scienza e a volte una tecnologia perduta.</p><div class="note warn">${IC('alien')}<span>I Predoni Umbrali a volte tendono imboscate tra i relitti.</span></div>${notes}</section>`;
+    } else if (o.kind === 'asteroids') {
+      html += `<section class="pc">${hero(`<span class="heroic">${IC('mine')}</span>`, 'Campo di asteroidi', esc(o.name), 'Densità ' + ['', 'bassa', 'media', 'alta'][o.dens])}${(() => { const r = D.fieldInit(Object.assign({}, o)), mx = o.resMax || r, rr = o.res || r; return `<div class="stats">${stat('mine', 'Riserva', `${rr.met} metalli`, `<span class="bar"><i style="width:${rr.met / mx.met * 100}%;background:#c9a46a"></i></span>`)}${stat('rare', 'Terre rare', `${rr.rare}`)}${stat('fleet', 'Cargo minerario', `+${4 + 2 * o.dens} metalli, +1 terre rare`)}${stat('mine', 'Altre navi', `+${2 + o.dens} metalli`)}</div>`; })()}<p class="hint">Porta una nave qui e premi «Avvia l'estrazione»: estrae da sola a ogni turno finché il campo non si esaurisce o non le dai un altro ordine.</p>${notes}</section>`;
+    } else if (o.kind === 'nest') {
+      const a = D.ALIENS[o.race];
+      html += `<section class="pc bad">${hero(`<span class="heroic" style="color:${a.col}">${IC('alien')}</span>`, 'Nido alieno', esc(o.name), esc(a.n))}<p class="desc">${esc(a.d)} Genera nuove navi ogni pochi turni.</p><div class="stats">${stat('hull', 'Integrità', `${o.hp}/${o.max}`, `<span class="bar"><i style="width:${o.hp / o.max * 100}%;background:${a.col}"></i></span>`)}${stat('sci', 'Ricompensa', '15 scienza')}</div>${notes}</section>`;
+    }
+    const hostile = hostilesIn(h);
+    if (su && myTurn() && hostile.length && su.atk > 0 && dist(su, h) <= 1) {
+      const grp = squadHere(su), shooters = grp.filter(u => u.atk > 0 && !u.attacked);
+      if (grp.length > 1) html += `<div class="actions">${btn('attack', `Attacco di squadra su ${esc(hostile[0])} · ${shooters.length} navi`, 'atk', 'danger big', shooters.length ? '' : 'disabled')}${!su.attacked && shooters.length > 1 ? btn('attacksolo', 'Attacca solo con la nave selezionata', 'atk', 'ghost') : ''}</div><p class="hint">Ogni nave armata della squadra spara con il proprio dado; il bersaglio risponde al fuoco una volta, contro la nave più robusta.</p>`;
+      else html += `<div class="actions">${btn('attack', `Attacca ${esc(hostile[0])}`, 'atk', 'danger big', su.attacked ? 'disabled' : '')}</div>`;
+    } else if (su && hostile.length && su.atk > 0 && myTurn()) {
+      html += `<div class="note warn">${IC('atk')}<span>Porta la nave selezionata accanto a questo esagono per attaccare.</span></div>`;
+    }
+    if (units.length) {
+      html += card('Navi nel settore', 'fleet', `<div class="rows">${units.map(u => `<button class="row ${u.id === ui.selUnit ? 'on' : ''}" data-a="pick" data-id="${u.id}"><img src="${G.shipURL(u, unitCol(u))}" alt=""><span><b>${esc(unitName(u))}</b><small>${u.s < 0 ? 'Alieni ostili' : esc(V.seats[u.s].name)}${u.s === V.you ? ` · ${u.mp} movimento` : ''}</small></span><span class="mini">${u.hp}/${u.max}</span></button>`).join('')}</div>`);
+    }
+    return html;
+  }
+
+  function panelAction(a, ds) {
+    const su = ui.selUnit;
+    if (a === 'tuthide') { tut.hidden = 1; saveTut(); renderPanel(); return; }
+    if (a === 'deselect') { ui.selUnit = null; computeReach(); renderPanel(); return; }
+    if (a === 'pick') { const u = unitById(+ds.id); if (u && u.s === V.you) { ui.selUnit = u.id; computeReach(); renderPanel(); } return; }
+    if (a === 'surface') { openSurface(ui.sel); return; }
+    if (a === 'route') { const h = V.hexes[ui.sel]; act('route', { unit: su, q: h.q, r: h.r }); return; }
+    if (a === 'jump') { const h = V.hexes[ui.sel]; act('jump', { unit: su, q: h.q, r: h.r }); return; }
+    if (a === 'unroute') { act('route', { unit: su, cancel: true }); return; }
+    if (a === 'focus') { const u = unitById(+ds.id); if (u) { ui.selUnit = u.id; ui.sel = key(u.q, u.r); centerOn(ui.sel); computeReach(); renderPanel(); } return; }
+    if (a === 'gocol') { ui.sel = ds.k; centerOn(ds.k); renderPanel(); return; }
+    if (a === 'goto') { ui.sel = ds.k; centerOn(ds.k); renderPanel(); return; }
+    if (a === 'selcol') { const u = unitById(+ds.id); if (u) { const tk = ui.sel; ui.selUnit = u.id; computeReach(); ui.sel = tk; renderPanel(); } return; }
+    if (a === 'ship') { act('buildShip', { hex: ui.sel, ship: ds.ship }); return; }
+    if (a === 'attack') { const h = V.hexes[ui.sel]; act('attack', { unit: su, q: h.q, r: h.r }); return; }
+    if (a === 'attacksolo') { const h = V.hexes[ui.sel]; act('attack', { unit: su, q: h.q, r: h.r, solo: true }); return; }
+    if (a === 'sqform') { act('squad', { unit: su, op: 'form' }); return; }
+    if (a === 'sqleave') { act('squad', { unit: su, op: 'leave' }); return; }
+    if (a === 'sqdisband') { act('squad', { unit: su, op: 'disband' }); return; }
+    if (a === 'repair') { act('repair', { unit: su }); return; }
+    if (a === 'upgrade') { act('upgrade', { unit: su, up: ds.up }); return; }
+    if (a === 'minestop') { act('mine', { unit: su, stop: true }); return; }
+    if (['salvage', 'mine', 'colonize'].includes(a)) act(a, { unit: su });
+  }
+
+  // ---------- portata di movimento (lato client) ----------
+  // etichetta "in costruzione" sopra le proprie colonie
+  function drawBuildBadge(o, x, y, t) {
+    const q = o.tiles.filter(tl => tl.c).sort((a, b) => a.c.o - b.c.o);
+    if (!q.length) return;
+    const slots = R.colonyStats(o, myFac()).slots;
+    const act = q.slice(0, slots), wait = q.length - act.length;
+    const c0 = act[0].c;
+    const label = `${D.BUILD[c0.b].n} · ${c0.left} turn${c0.left === 1 ? 'o' : 'i'}` + (act.length > 1 ? ` (+${act.length - 1} in cantiere)` : '') + (wait ? ` · ${wait} in coda` : '');
+    ctx.font = '600 10px "Chakra Petch", sans-serif';
+    const w = ctx.measureText(label).width + 26, hgt = 16;
+    ctx.fillStyle = 'rgba(8,12,22,.9)'; ctx.strokeStyle = '#ffc23d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - hgt / 2, w, hgt, 8); ctx.fill(); ctx.stroke();
+    const cx = x - w / 2 + 9, done = (c0.tot - c0.left + 0.35 + 0.15 * Math.sin(t / 300)) / c0.tot;
+    ctx.strokeStyle = 'rgba(255,194,61,.25)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(cx, y, 4.5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#ffc23d'; ctx.beginPath(); ctx.arc(cx, y, 4.5, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, done)); ctx.stroke();
+    ctx.fillStyle = '#ffd77a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx + 8, y + 0.5); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
+  }
+
+  function computeReach() {
+    ui.reach = null;
+    const u0 = ui.selUnit && unitById(ui.selUnit);
+    if (!u0 || !myTurn() || u0.mp <= 0) return;
+    const grp = u0.sq ? V.units.filter(x => x.s === V.you && x.sq === u0.sq && x.q === u0.q && x.r === u0.r) : [u0];
+    let out = null;
+    for (const u of grp) {
+      const m = reachOf(u);
+      if (!out) out = m; else for (const k of [...out.keys()]) if (!m.has(k)) out.delete(k);
+    }
+    ui.reach = out;
+  }
+  function reachOf(u) {
+    const res = new Map();
+    const q = [[u.q, u.r, 0]];
+    res.set(key(u.q, u.r), 0);
+    while (q.length) {
+      q.sort((a, b) => a[2] - b[2]);
+      const [cq, cr, c] = q.shift();
+      for (const [nq, nr] of neighbors(cq, cr)) {
+        const k = key(nq, nr), h = V.hexes[k];
+        if (!h) continue;
+        if (h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) continue;
+        if (V.units.some(x => x.q === nq && x.r === nr && x.s !== V.you)) continue;
+        const nc = c + (h.neb && !(u.mods || []).includes('sail') ? 2 : 1);
+        if (nc > u.mp || (res.has(k) && res.get(k) <= nc)) continue;
+        res.set(k, nc); q.push([nq, nr, nc]);
+      }
+    }
+    res.delete(key(u.q, u.r));
+    return res;
+  }
+
+  // ---------- rotte (anteprima lato client) ----------
+  const mpMax = u => D.SHIPS[u.type].mp + D.mod(myFac(), 'move') + (u.type === 'scout' ? D.mod(myFac(), 'scoutMove') + (D.doctrineFx(me()).scoutMove || 0) : 0) + (u.mods || []).reduce((t, m) => t + (D.SPECIALS[m].fx.move || 0), 0) + (u.up || []).reduce((t, m) => t + (D.UPGRADES[m].fx.move || 0), 0);
+  function clientPath(u, goalK) {
+    const start = key(u.q, u.r);
+    if (start === goalK) return [];
+    const ok = h => h && !(h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) && !V.units.some(x => x.q === h.q && x.r === h.r && x.s !== V.you);
+    if (!ok(V.hexes[goalK])) return null;
+    const costs = new Map([[start, 0]]), prev = new Map(), q = [[u.q, u.r, 0]];
+    while (q.length) {
+      q.sort((a, b) => a[2] - b[2]);
+      const [cq, cr, c] = q.shift(), k = key(cq, cr);
+      if (k === goalK) break;
+      if (c > costs.get(k)) continue;
+      for (const [nq, nr] of neighbors(cq, cr)) {
+        const nk = key(nq, nr), h = V.hexes[nk];
+        if (!ok(h)) continue;
+        const nc = c + (h.neb && !(u.mods || []).includes('sail') ? 2 : 1);
+        if (costs.has(nk) && costs.get(nk) <= nc) continue;
+        costs.set(nk, nc); prev.set(nk, k); q.push([nq, nr, nc]);
+      }
+    }
+    if (!costs.has(goalK)) return null;
+    const path = [];
+    for (let k = goalK; k !== start; k = prev.get(k)) path.unshift({ k, c: costs.get(k) });
+    return path;
+  }
+  // divide il percorso in turni: ritorna [{k, turn}] dove turn = turno di arrivo in quell'esagono (1 = questo turno)
+  function pathTurns(u, path) {
+    let turn = 1, budget = myTurn() ? u.mp : mpMax(u), spent = 0;
+    const out = [];
+    for (const st of path) {
+      const step = st.c - spent;
+      while (step > budget) { turn++; budget = mpMax(u); if (turn > 60) return out; }
+      budget -= step; spent = st.c;
+      out.push({ k: st.k, turn });
+    }
+    return out;
+  }
+  const turnsTo = (u, k) => { const p = clientPath(u, k); if (!p) return null; const t = pathTurns(u, p); return t.length ? t[t.length - 1].turn : 0; };
+
+  // ---------- mappa ----------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+  const stars = Array.from({ length: 420 }, () => [Math.random(), Math.random(), Math.random() * 1.3 + 0.2, Math.random()]);
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.max(1, W * DPR); cv.height = Math.max(1, H * DPR);
+  }
+  const ro = new ResizeObserver(resize); ro.observe(cv);
+  function centerOn(k, z) {
+    const h = V && V.hexes[k];
+    if (!h) return;
+    const [x, y] = hexPos(h.q, h.r);
+    ui.cam = { x, y, z: z || ui.cam.z };
+  }
+  function fitAll() {
+    const ext = HS * SQ3 * (D.MAP_RADIUS + 1);
+    ui.cam = { x: 0, y: 0, z: Math.min(W / (ext * 2), H / (HS * 1.5 * (D.MAP_RADIUS * 2 + 2))) * 0.98 };
+  }
+  const toWorld = (sx, sy) => [(sx - W / 2) / ui.cam.z + ui.cam.x, (sy - H / 2) / ui.cam.z + ui.cam.y];
+  function pixToHex(x, y) {
+    const q = (SQ3 / 3 * x - y / 3) / HS, r = (2 / 3 * y) / HS;
+    let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
+    const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dz > dy) rz = -rx - ry;
+    return key(rx, rz);
+  }
+
+  // posizioni delle navi in un esagono: ai lati del corpo celeste, senza coprire il nome
+  const BODY_SLOTS = [[-27, 4], [27, 4], [-20, -20], [20, -20], [-31, 22], [31, 22], [0, -30]];
+  function unitOffsets(n, hasBody) {
+    if (hasBody) return Array.from({ length: n }, (_, i) => BODY_SLOTS[i % BODY_SLOTS.length]);
+    if (n === 1) return [[0, 0]];
+    return Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * TAU / n; return [Math.cos(a) * 17, Math.sin(a) * 17]; });
+  }
+
+  // le navi della stessa squadra nello stesso settore diventano un solo segnalino
+  function unitTokens(us) {
+    const out = [], bySq = new Map();
+    for (const u of us) {
+      if (u.sq && u.s >= 0) {
+        const k = u.s + ':' + u.sq;
+        if (!bySq.has(k)) { const tk = []; bySq.set(k, tk); out.push(tk); }
+        bySq.get(k).push(u);
+      } else out.push([u]);
+    }
+    return out;
+  }
+  function drawSquadToken(x, y, tk, t) {
+    const col = facColor(tk[0].s), mineSq = tk[0].s === V.you;
+    const mpMin = Math.min(...tk.map(u => u.mp));
+    const tired = mineSq && mpMin <= 0 && myTurn();
+    const sel = tk.some(u => u.id === ui.selUnit);
+    ctx.globalAlpha = tired ? 0.6 : 1;
+    // alone pulsante e scudo esagonale
+    const pulse = 0.5 + 0.5 * Math.sin(t / 500);
+    ctx.fillStyle = G.alpha(col, 0.12 + 0.1 * pulse); G.hexPath(ctx, x, y, 24); ctx.fill();
+    ctx.fillStyle = 'rgba(6,10,20,.92)'; G.hexPath(ctx, x, y, 19); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; G.hexPath(ctx, x, y, 19); ctx.stroke();
+    ctx.strokeStyle = G.alpha(col, 0.4); ctx.lineWidth = 1; G.hexPath(ctx, x, y, 15.5); ctx.stroke();
+    if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; G.hexPath(ctx, x, y, 23); ctx.stroke(); }
+    // formazione a V con le navi più forti davanti
+    const lineup = [...tk].sort((a, b) => b.atk - a.atk || b.max - a.max).slice(0, 3);
+    const pos = [[0, -5, 8], [-7.5, 5, 6.5], [7.5, 5, 6.5]];
+    lineup.forEach((u, i) => G.drawShip(ctx, x + pos[i][0], y + pos[i][1], pos[i][2], u, col, t));
+    // numero di navi
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + 16, y - 14, 7.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#04101a'; ctx.font = '700 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(tk.length), x + 16, y - 13.5);
+    // etichetta e scafo totale
+    const hp = tk.reduce((a, u) => a + u.hp, 0), mx = tk.reduce((a, u) => a + u.max, 0);
+    ctx.font = '700 8px "Chakra Petch", sans-serif'; ctx.fillStyle = col;
+    ctx.fillText('SQUADRA ' + tk[0].sq, x, y - 27); ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - 14, y + 21, 28, 3.5);
+    ctx.fillStyle = hp / mx > 0.5 ? '#8fe07a' : hp / mx > 0.25 ? '#ffc23d' : '#ff5f6d';
+    ctx.fillRect(x - 14, y + 21, 28 * Math.min(1, hp / mx), 3.5);
+    if (mineSq) {
+      const m = Math.max(...tk.map(mpMax)), n = Math.max(0, Math.min(m, mpMin)), w = m * 6 - 1;
+      for (let k = 0; k < m; k++) {
+        ctx.fillStyle = k < n ? (myTurn() ? '#7fe3ff' : 'rgba(127,227,255,.45)') : 'rgba(255,255,255,.18)';
+        ctx.beginPath(); ctx.arc(x - w / 2 + k * 6 + 2.5, y + 29, 2.4, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (!V || V.phase === 'lobby' || $('#game').classList.contains('hidden') || W === 0) return;
+    const z = ui.cam.z;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#060914'); bg.addColorStop(1, '#0a0f22');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (const [sx, sy, sz, tw] of stars) {
+      const x = ((sx * W * 1.4 - ui.cam.x * 0.15 * z) % W + W) % W, y = ((sy * H * 1.4 - ui.cam.y * 0.15 * z) % H + H) % H;
+      ctx.fillStyle = `rgba(220,230,255,${0.35 + 0.35 * Math.sin(t / 900 + tw * 20)})`;
+      ctx.fillRect(x, y, sz, sz);
+    }
+    ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - ui.cam.x * z), DPR * (H / 2 - ui.cam.y * z));
+    const [vx0, vy0] = toWorld(-HS * z, -HS * z), [vx1, vy1] = toWorld(W + HS * z, H + HS * z);
+    const hexes = Object.values(V.hexes);
+    const vis = h => { const [x, y] = hexPos(h.q, h.r); return x > vx0 && x < vx1 && y > vy0 && y < vy1; };
+    // sfondi degli esagoni
+    for (const h of hexes) {
+      if (!vis(h)) continue;
+      const [x, y] = hexPos(h.q, h.r);
+      if (h.fog === 2) {
+        G.hexPath(ctx, x, y, HS - 1);
+        ctx.fillStyle = 'rgba(4,6,12,.75)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(160,190,255,.035)'; ctx.lineWidth = 1 / z; ctx.stroke();
+        continue;
+      }
+      if (h.neb) G.drawNebula(ctx, x, y, HS, h.q * 31 + h.r * 17 + 999);
+      const o = h.obj;
+      G.hexPath(ctx, x, y, HS - 1);
+      if (o && o.owner !== null && o.owner !== undefined && o.col) {
+        const c = facColor(o.owner);
+        ctx.fillStyle = G.alpha(c, 0.1); ctx.fill();
+        ctx.strokeStyle = G.alpha(c, 0.55); ctx.lineWidth = 1.5 / z; ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(160,190,255,.09)'; ctx.lineWidth = 1 / z; ctx.stroke();
+      }
+    }
+    // portata
+    if (ui.reach) {
+      ctx.fillStyle = G.alpha(myFac().color, 0.13);
+      for (const k of ui.reach.keys()) {
+        const h = V.hexes[k]; const [x, y] = hexPos(h.q, h.r);
+        G.hexPath(ctx, x, y, HS - 3); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y - HS * 0.62, 2.5, 0, TAU); ctx.fillStyle = G.alpha(myFac().color, 0.7); ctx.fill(); ctx.fillStyle = G.alpha(myFac().color, 0.13);
+      }
+    }
+    // oggetti
+    for (const h of hexes) {
+      if (h.fog === 2 || !h.obj || !vis(h)) continue;
+      const [x, y] = hexPos(h.q, h.r);
+      const o = h.obj;
+      if (o.kind === 'star') G.drawStar(ctx, x, y, HS * 0.75, o, t);
+      else if (o.kind === 'planet' || o.kind === 'moon') {
+        const rad = G.bodyRadius(o), sc = rad / 50, sp = G.bodySprite(o);
+        ctx.drawImage(sp, x - 80 * sc, y - 80 * sc - 4, 160 * sc, 160 * sc);
+        if (o.natives) {
+          ctx.strokeStyle = 'rgba(255,154,60,.8)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(x, y - 4, rad + 5, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        }
+        if (o.owner !== null && o.owner !== undefined && o.col) {
+          const c = facColor(o.owner);
+          ctx.strokeStyle = c; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(x + rad * 0.6, y - rad - 2); ctx.lineTo(x + rad * 0.6, y - rad - 16); ctx.stroke();
+          ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + rad * 0.6, y - rad - 16); ctx.lineTo(x + rad * 0.6 + 10, y - rad - 12.5); ctx.lineTo(x + rad * 0.6, y - rad - 9); ctx.fill();
+        }
+        if (z > 0.55) {
+          ctx.font = '600 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(230,236,247,.85)';
+          ctx.fillText(o.name, x, y + HS * 0.72);
+        }
+        if (o.owner === V.you && o.tiles && o.col) drawBuildBadge(o, x, y - rad - 22, t);
+      } else if (o.kind === 'wreck') G.drawWreck(ctx, x, y, HS, h.q * 7 + h.r * 13 + 5);
+      else if (o.kind === 'asteroids') {
+        G.drawAsteroids(ctx, x, y, HS, o.dens, h.q * 11 + h.r * 3 + 1);
+        if (o.res && o.resMax && o.res.met < o.resMax.met && z > 0.45) {
+          const w = HS * 0.9, f = Math.max(0, o.res.met / o.resMax.met);
+          ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - w / 2, y + HS * 0.62, w, 4);
+          ctx.fillStyle = '#c9a46a'; ctx.fillRect(x - w / 2, y + HS * 0.62, w * f, 4);
+        }
+      }
+      else if (o.kind === 'nest') {
+        G.drawNest(ctx, x, y, HS, o.race, t);
+        if (z > 0.55) { ctx.font = '600 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = D.ALIENS[o.race].col; ctx.fillText(o.name, x, y + HS * 0.72); }
+      }
+    }
+    // mondi colonizzabili quando è selezionata una nave colonia
+    const selU = ui.selUnit && unitById(ui.selUnit);
+    if (selU && selU.type === 'colony') {
+      for (const h of hexes) {
+        if (!isFreeWorld(h) || !vis(h)) continue;
+        const [x, y] = hexPos(h.q, h.r), rad = G.bodyRadius(h.obj);
+        ctx.strokeStyle = `rgba(143,224,122,${0.6 + 0.3 * Math.sin(t / 300)})`; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.arc(x, y - 4, rad + 7, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    // nebbia parziale
+    for (const h of hexes) {
+      if (h.fog !== 1 || !vis(h)) continue;
+      const [x, y] = hexPos(h.q, h.r);
+      G.hexPath(ctx, x, y, HS - 1); ctx.fillStyle = 'rgba(5,7,14,.45)'; ctx.fill();
+    }
+    // bersagli attaccabili
+    const su = ui.selUnit && unitById(ui.selUnit);
+    if (su && myTurn() && su.atk > 0 && !su.attacked) {
+      for (const h of hexes) {
+        if (h.fog === 2 || dist(h, su) > 1 || !hostilesIn(h).length) continue;
+        const [x, y] = hexPos(h.q, h.r);
+        G.hexPath(ctx, x, y, HS - 4); ctx.strokeStyle = 'rgba(255,95,109,.9)'; ctx.lineWidth = 2.5 / z; ctx.setLineDash([6 / z, 4 / z]); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    // selezione
+    if (ui.sel && V.hexes[ui.sel]) {
+      const h = V.hexes[ui.sel]; const [x, y] = hexPos(h.q, h.r);
+      G.hexPath(ctx, x, y, HS - 2); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.2 / z; ctx.stroke();
+    }
+    // rotte
+    const drawRoute = (u, goalK, strong) => {
+      const path = clientPath(u, goalK);
+      if (!path || !path.length) return;
+      const steps = pathTurns(u, path);
+      const pts = [hexPos(u.q, u.r), ...steps.map(st => { const h = V.hexes[st.k]; return hexPos(h.q, h.r); })];
+      ctx.strokeStyle = G.alpha(myFac().color, strong ? 0.9 : 0.35); ctx.lineWidth = (strong ? 2.5 : 1.5) / z;
+      ctx.setLineDash([8 / z, 6 / z]); ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.setLineDash([]);
+      if (!strong) return;
+      steps.forEach((st, i) => {
+        const last = i === steps.length - 1, endOfTurn = last || steps[i + 1].turn !== st.turn;
+        if (!endOfTurn) return;
+        const [x, y] = pts[i + 1];
+        ctx.fillStyle = '#05080f'; ctx.strokeStyle = myFac().color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y - HS * 0.45, 9, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = myFac().color; ctx.font = '700 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(st.turn), x, y - HS * 0.45 + 0.5); ctx.textBaseline = 'alphabetic';
+      });
+    };
+    for (const u of V.units) if (u.s === V.you && u.dest && u.id !== ui.selUnit) drawRoute(u, key(u.dest.q, u.dest.r), false);
+    if (su) {
+      if (su.dest) drawRoute(su, key(su.dest.q, su.dest.r), true);
+      else if (ui.sel && ui.sel !== key(su.q, su.r) && !(ui.reach && ui.reach.has(ui.sel)) && V.hexes[ui.sel].fog !== undefined) drawRoute(su, ui.sel, true);
+    }
+    // navi
+    const groups = new Map();
+    for (const u of V.units) { const k = key(u.q, u.r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(u); }
+    const now = performance.now();
+    for (const [k, us] of groups) {
+      const h = V.hexes[k];
+      if (!h || !vis(h)) continue;
+      const [hx, hy] = hexPos(h.q, h.r);
+      const hasBody = !!(h.obj && h.obj.kind !== 'wreck');
+      const toks = unitTokens(us);
+      const offs = unitOffsets(toks.length, hasBody);
+      toks.forEach((tk, i) => {
+        const u = tk[0];
+        let x = hx + offs[i][0], y = hy + offs[i][1];
+        const an = ui.anim.get(u.id);
+        if (an) {
+          const p = Math.min(1, (now - an.t) / 380);
+          const e = 1 - (1 - p) ** 3;
+          x = an.from[0] + (x - an.from[0]) * e; y = an.from[1] + (y - an.from[1]) * e;
+          if (p >= 1) ui.anim.delete(u.id);
+        }
+        if (tk.length > 1) { drawSquadToken(x, y, tk, t); return; }
+        const tired = u.s === V.you && u.mp <= 0 && myTurn();
+        ctx.globalAlpha = tired ? 0.55 : 1;
+        if (u.id === ui.selUnit) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.stroke(); }
+        G.drawShip(ctx, x, y, 12, u, facColor(u.s), t);
+        ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 9, y + 12, 18, 3);
+        ctx.fillStyle = u.hp / u.max > 0.5 ? '#8fe07a' : u.hp / u.max > 0.25 ? '#ffc23d' : '#ff5f6d';
+        ctx.fillRect(x - 9, y + 12, 18 * Math.min(1, u.hp / u.max), 3);
+        if (u.mining) {
+          const w = 40, ph = ((t / 1600) % 1);
+          ctx.fillStyle = 'rgba(5,8,15,.9)'; ctx.strokeStyle = '#ffb04a'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(x - w / 2, y - 28, w, 9, 4); ctx.fill(); ctx.stroke();
+          const g2 = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0); g2.addColorStop(0, '#ffb04a'); g2.addColorStop(1, '#ffe08a');
+          ctx.fillStyle = g2; ctx.fillRect(x - w / 2 + 1.5, y - 26.5, (w - 3) * ph, 6);
+          ctx.fillStyle = '#ffd77a'; ctx.font = '700 8px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('ESTRAZIONE', x, y - 32);
+        }
+        if (u.s === V.you) {
+          const mx = mpMax(u), n = Math.max(0, Math.min(mx, u.mp));
+          const w = mx * 6 - 1;
+          for (let k = 0; k < mx; k++) {
+            ctx.fillStyle = k < n ? (myTurn() ? '#7fe3ff' : 'rgba(127,227,255,.45)') : 'rgba(255,255,255,.18)';
+            ctx.beginPath(); ctx.arc(x - w / 2 + k * 6 + 2.5, y + 20, 2.4, 0, TAU); ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      });
+    }
+  }
+  requestAnimationFrame(frame);
+
+  // input mappa
+  const pointers = new Map();
+  let drag = null, pinch = null;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: ui.cam.z }; drag = null; }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pinch && pointers.size === 2) { const [a, b] = [...pointers.values()]; ui.cam.z = clampZ(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d); return; }
+    if (!drag) return;
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 6) { drag.moved = true; cv.classList.add('drag'); }
+    if (drag.moved) { ui.cam.x = drag.cx - dx / ui.cam.z; ui.cam.y = drag.cy - dy / ui.cam.z; }
+  });
+  const up = e => {
+    pointers.delete(e.pointerId);
+    cv.classList.remove('drag');
+    if (drag && !drag.moved && e.type === 'pointerup') onMapClick(...toWorld(e.offsetX, e.offsetY));
+    drag = null;
+    if (pointers.size < 2) pinch = null;
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  const clampZ = z => Math.max(0.25, Math.min(2.6, z));
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+    ui.cam.z = clampZ(ui.cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+    const [nx, ny] = toWorld(e.offsetX, e.offsetY);
+    ui.cam.x += wx - nx; ui.cam.y += wy - ny;
+  }, { passive: false });
+  $('#zIn').onclick = () => (ui.cam.z = clampZ(ui.cam.z * 1.25));
+  $('#zOut').onclick = () => (ui.cam.z = clampZ(ui.cam.z / 1.25));
+  $('#btnFit').onclick = fitAll;
+
+  function onMapClick(wx, wy) {
+    const k = pixToHex(wx, wy);
+    const h = V.hexes[k];
+    if (!h) return;
+    const su = ui.selUnit && unitById(ui.selUnit);
+    if (su && ui.reach && ui.reach.has(k) && myTurn()) {
+      act('move', { unit: su.id, q: h.q, r: h.r });
+      ui.sel = k;
+      renderPanel();
+      return;
+    }
+    const mine = unitTokens(V.units.filter(u => u.q === h.q && u.r === h.r && u.s === V.you));
+    if (mine.length) {
+      const idx = mine.findIndex(tk => tk.some(u => u.id === ui.selUnit));
+      ui.selUnit = ui.sel === k && idx >= 0 ? mine[(idx + 1) % mine.length][0].id : mine[0][0].id;
+      mark('select');
+    }
+    ui.sel = k;
+    computeReach();
+    renderPanel();
+  }
+
+  // ---------- pulsanti ----------
+  $('#btnEnd').onclick = () => { ui.selUnit = null; act('endTurn'); };
+  // navi ferme: una squadra conta come una sola
+  const idleShips = () => {
+    const seen = new Set();
+    return V.units.filter(u => {
+      if (u.s !== V.you || u.mp <= 0 || u.dest || u.mining) return false;
+      if (!u.sq) return true;
+      const k = u.sq + '@' + u.q + ',' + u.r;
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+  };
+  function nextShip() {
+    const list = idleShips();
+    if (!list.length) { toast('Tutte le navi hanno già mosso o sono in rotta.'); return; }
+    const cur = ui.selUnit && unitById(ui.selUnit);
+    const i = list.findIndex(u => u.id === ui.selUnit || (cur && cur.sq && u.sq === cur.sq && u.q === cur.q && u.r === cur.r));
+    const u = list[(i + 1) % list.length];
+    ui.selUnit = u.id; ui.sel = key(u.q, u.r); centerOn(ui.sel); computeReach(); renderPanel();
+  }
+  document.addEventListener('keydown', e => { if ((e.key === 'n' || e.key === 'N') && !e.target.closest('input') && V && V.players && myTurn()) nextShip(); });
+  $('#reportOk').onclick = () => $('#report').classList.add('hidden');
+  cv.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const su = ui.selUnit && unitById(ui.selUnit);
+    if (!su || !myTurn()) return;
+    const k = pixToHex(...toWorld(e.offsetX, e.offsetY)), h = V.hexes[k];
+    if (h) act('route', { unit: su.id, q: h.q, r: h.r });
+  });
+  $('#btnMarket').onclick = () => { $('#market').classList.remove('hidden'); renderMarket(); };
+  $('#btnRules').onclick = () => $('#rules').classList.remove('hidden');
+  $('#btnTut').onclick = () => { delete tut.hidden; saveTut(); $('#rules').classList.add('hidden'); if (V && V.players) renderPanel(); };
+  $('#btnRefresh').onclick = () => act('refreshMarket');
+  $('#btnNew').onclick = () => { if (es) es.close(); sess = null; saveSess(); history.replaceState(null, '', '#'); location.reload(); };
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    for (const id of ['market', 'research', 'special', 'rules', 'over']) $('#' + id).classList.add('hidden');
+    if (ui.surf) closeSurface(); else { ui.selUnit = null; ui.sel = null; computeReach(); if (V && V.players) renderPanel(); }
+  });
+
+  // ---------- carte speciali ----------
+  const SP_ICON = { warp: 'move', railgun: 'atk', graphene: 'hull', holo: 'eye', drone: 'salvage', swarm: 'eye', plasma: 'atk', nanorep: 'def', sonic: 'mine', sail: 'route', vorrheart: 'alien', jump: 'next', elevator: 'build', biocore: 'food', dome: 'def', databank: 'sci', foundry: 'met', exchange: 'cr', zeropoint: 'en', chrono: 'hourglass', scoutdoc: 'fleet', hive: 'star', archive: 'store', xenopact: 'alien', wareco: 'cr', chronometry: 'hourglass' };
+  function spCard(id, foot) {
+    const sp = D.SPECIALS[id], rr = D.RARITY[sp.rar];
+    return `<div class="scard r-${sp.rar}" style="--rc:${rr.col}"><div class="sc-top"><span class="sc-ic">${G.icon(SP_ICON[id] || 'star')}</span><span><small>${esc(D.SLOT_NAME[sp.slot])} · ${esc(rr.n)}</small><b>${esc(sp.n)}</b></span></div><p>${esc(sp.d)}</p>${foot || ''}</div>`;
+  }
+  function spTargets(id) {
+    const sp = D.SPECIALS[id];
+    if (sp.slot === 'ship') return V.units.filter(u => u.s === V.you && (u.mods || []).length < D.shipSlots(u.type) && (!sp.armed || D.SHIPS[u.type].atk > 0)).map(u => ({ v: 'u' + u.id, n: `${D.SHIPS[u.type].n} · ${placeName(u.q, u.r)}`, sel: u.id === ui.selUnit }));
+    if (sp.slot === 'colony') return Object.values(V.hexes).filter(h => h.obj && h.obj.owner === V.you && h.obj.col && !(h.obj.col.mods || []).length).map(h => ({ v: 'h' + key(h.q, h.r), n: h.obj.name, sel: key(h.q, h.r) === ui.sel }));
+    return (me().doctrines || []).length < D.DOCTRINE_SLOTS ? [{ v: 'd', n: 'Tutto l\'impero' }] : [];
+  }
+  function renderSpecial() {
+    const p = me(), inv = p.specials || [], docs = p.doctrines || [];
+    const can = myTurn() && R.canAfford(p.res, D.PROTO_COST);
+    $('#protoBox').innerHTML = `<span>${G.icon('research')}</span><div><b>Laboratorio prototipi</b><small>Una carta speciale a caso per ${D.PROTO_COST.rare} terre rare e ${D.PROTO_COST.sci} scienza. Probabilità: comune 70%, rara 25%, leggendaria 5%.</small></div><button class="${can ? 'primary' : ''}" id="btnProto" ${can ? '' : 'disabled'}>Crea un prototipo</button>`;
+    $('#btnProto').onclick = () => act('proto');
+    $('#spInv').innerHTML = inv.map((id, i) => {
+      const tg = spTargets(id);
+      const foot = tg.length ? `<div class="sc-eq"><select data-sel="${i}" aria-label="Dove equipaggiare">${tg.map(t => `<option value="${t.v}" ${t.sel ? 'selected' : ''}>${esc(t.n)}</option>`).join('')}</select><button class="small primary" data-eq="${i}" ${myTurn() ? '' : 'disabled'}>Equipaggia</button></div>`
+        : `<p class="hint">${D.SPECIALS[id].slot === 'doctrine' ? 'Slot delle dottrine pieni: rimuovine una.' : 'Nessuna nave o colonia con uno slot libero adatto.'}</p>`;
+      return spCard(id, foot);
+    }).join('') || '<p class="hint">Nessuna carta speciale da equipaggiare. Recupera relitti, esplora rovine aliene, distruggi nidi o crea un prototipo.</p>';
+    $('#spDoc').innerHTML = Array.from({ length: D.DOCTRINE_SLOTS }, (_, j) => docs[j] ? spCard(docs[j], `<button class="small" data-uneq="doctrine" data-j="${j}" ${myTurn() ? '' : 'disabled'}>Rimuovi</button>`) : '<div class="scard empty"><p>Slot dottrina libero</p></div>').join('');
+    const rows = [];
+    for (const u of V.units) if (u.s === V.you && (u.mods || []).length) rows.push(`<div class="row static"><img src="${G.shipURL(u, myFac().color)}" alt=""><span><b>${esc(D.SHIPS[u.type].n)}</b><small>${u.mods.map(m => esc(D.SPECIALS[m].n)).join(', ')} · ${u.mods.length}/${D.shipSlots(u.type)} slot</small></span></div>`);
+    for (const h of Object.values(V.hexes)) if (h.obj && h.obj.owner === V.you && h.obj.col && (h.obj.col.mods || []).length) rows.push(`<div class="row static"><img src="${G.bodyURL(h.obj)}" alt=""><span><b>${esc(h.obj.name)}</b><small>${h.obj.col.mods.map(m => esc(D.SPECIALS[m].n)).join(', ')}</small></span><button class="small" data-uneq="colony" data-hex="${key(h.q, h.r)}" data-j="0" ${myTurn() ? '' : 'disabled'}>Rimuovi</button></div>`);
+    $('#spEq').innerHTML = rows.join('') || '<p class="hint">Ancora niente di equipaggiato su navi o colonie.</p>';
+    document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.eq, v = document.querySelector(`[data-sel="${i}"]`).value;
+      act('equip', { i, unit: v[0] === 'u' ? +v.slice(1) : undefined, hex: v[0] === 'h' ? v.slice(1) : undefined });
+    });
+    document.querySelectorAll('[data-uneq]').forEach(b => b.onclick = () => act('unequip', { kind: b.dataset.uneq, j: +b.dataset.j, hex: b.dataset.hex }));
+  }
+  $('#btnSpecial').onclick = () => { $('#special').classList.remove('hidden'); renderSpecial(); };
+
+  function openResearch() { $('#research').classList.remove('hidden'); renderResearch(); }
+  $('#btnResearch').onclick = openResearch;
+  function renderResearch() {
+    const techs = me().techs || [], sci = me().res.sci, col = myFac().color;
+    $('#baseList').innerHTML = 'Edifici di base, sempre disponibili: ' + D.BASE_BUILDINGS.map(b => esc(D.BUILD[b].n)).join(', ') + `. Scienza disponibile: <b>${Math.floor(sci)}</b>.`;
+    const ids = Object.keys(D.TECHS);
+    const levels = [1, 2, 3];
+    $('#techTree').innerHTML = levels.map(lv => `<div class="tcol"><h3>Livello ${lv}${lv === 1 ? ' · fondamenta' : lv === 2 ? ' · specializzazione' : ' · tecnologie avanzate'}</h3>${ids.filter(id => D.techLevel(id) === lv).map(id => {
+      const tc = D.TECHS[id], done = techs.includes(id), can = D.canResearch(id, techs);
+      const reqTxt = tc.req.length ? 'Richiede: ' + tc.req.map(r => (techs.includes(r) ? '✓ ' : '') + D.TECHS[r].n).join(', ') : 'Nessun requisito';
+      return `<div class="tech ${done ? 'done' : can ? '' : 'lock'}"><div class="th"><b>${esc(tc.n)}</b><small>${done ? 'Completata' : tc.cost + ' scienza'}</small></div><p>${esc(tc.d)}</p>
+        <div class="un">${tc.unlocks.map(b => `<span><img src="${G.buildingURL(b, col)}" alt="">${esc(D.BUILD[b].n)}</span>`).join('')}</div>
+        <div class="req">${esc(reqTxt)}</div>
+        ${done ? '' : `<div class="actions"><button class="small ${can && sci >= tc.cost ? 'primary' : ''}" data-tech="${id}" ${can && sci >= tc.cost && myTurn() ? '' : 'disabled'}>${can ? (sci >= tc.cost ? 'Avvia la ricerca' : 'Scienza insufficiente') : 'Bloccata'}</button></div>`}</div>`;
+    }).join('')}</div>`).join('');
+    document.querySelectorAll('[data-tech]').forEach(b => b.onclick = () => act('research', { tech: b.dataset.tech }));
+  }
+
+  function renderMarket() {
+    const p = me();
+    $('#marketCards').innerHTML = p.market.map((id, i) => cardHTML(id, { i, price: D.CARDS[id].price, disabled: !myTurn() || p.res.sci < D.CARDS[id].price })).join('');
+    document.querySelectorAll('#marketCards .card').forEach(el => el.onclick = () => act('buy', { i: +el.dataset.i }));
+    $('#btnRefresh').disabled = !myTurn() || p.res.sci < 3;
+  }
+
+  // ---------- pannelli di combattimento e bottino ----------
+  const evKey = () => 'dp-ev-' + V.code + '-' + V.you;
+  function checkEvents() {
+    const evs = me().events || [];
+    const raw = sessionStorage.getItem(evKey());
+    const maxId = evs.reduce((m, e) => Math.max(m, e.id), 0);
+    if (raw === null) { sessionStorage.setItem(evKey(), String(maxId)); return; }
+    if (!$('#evt').classList.contains('hidden')) { if (ui.evMode === 'new') updateEvtCount(); return; }
+    const seen = +raw;
+    const next = evs.find(e => e.id > seen);
+    if (next) showEvent(next, 'new');
+  }
+  function pendingEvents() { const seen = +(sessionStorage.getItem(evKey()) || 0); return (me().events || []).filter(e => e.id > seen); }
+  function updateEvtCount() { const n = pendingEvents().length - 1; const b = $('#evtNext'); if (b) b.textContent = n > 0 ? `Continua (${n} altri)` : 'Continua'; }
+  const RES_ICON = k => `<span class="ri" style="color:${D.RES.find(r => r.k === k).c}">${G.icon(k)}</span>`;
+  function lootHTML(ev) {
+    const res = Object.entries(ev.loot.res || {}).filter(([, v]) => v);
+    const cards = ev.loot.cards || [], sps = ev.loot.specials || [], pts = ev.loot.pts || 0;
+    if (!res.length && !cards.length && !sps.length && !pts) return '';
+    return `<div class="ev-loot"><h3>${G.icon('salvage')} Ricompense</h3>
+      <div class="lres">${pts ? `<div class="lr pts"><span class="ri">${G.icon('star')}</span><b class="num">+${pts}</b><span>Punti dominio</span></div>` : ''}${res.map(([k, v]) => `<div class="lr">${RES_ICON(k)}<b class="num">+${v}</b><span>${esc(D.RES_NAME[k])}</span></div>`).join('')}</div>
+      ${cards.length ? `<h4>Carte aggiunte alla mano</h4><div class="lcards">${cards.map(id => cardHTML(id, {})).join('')}</div>` : ''}
+      ${sps.length ? `<h4>Carte speciali ottenute</h4><div class="lcards">${sps.map(id => spCard(id)).join('')}</div><p class="hint">Equipaggiale dalla sezione «Speciali» in alto.</p>` : ''}
+    </div>`;
+  }
+  function portrait(x) {
+    const col = x.seat >= 0 ? D.FACTIONS[V.seats[x.seat].fid].color : (x.race ? D.ALIENS[x.race].col : '#ff4f6a');
+    if (x.type) return `<img src="${G.shipURL({ type: x.type, race: x.race }, col)}" alt="">`;
+    if (x.kind === 'nest') return `<img src="${G.shipURL({ type: 'alien', race: x.race }, col)}" alt="">`;
+    return `<span class="pic" style="color:${col}">${G.icon(x.kind === 'colony' ? 'planet' : 'alien')}</span>`;
+  }
+  function fighter(x, side) {
+    const col = x.seat >= 0 ? D.FACTIONS[V.seats[x.seat].fid].color : '#ff6b7d';
+    return `<div class="fside side-${side}" id="f${side}" style="--c:${col}">
+      <div class="fpic">${portrait(x)}<span class="stamp"></span><span class="dmgfly"></span></div>
+      <div class="fn">${esc(x.name)}</div><div class="fo">${esc(x.owner)}${x.seat === V.you ? ' (tu)' : ''}</div>
+      <div class="hpbar"><i style="width:${(x.hp / x.max) * 100}%"></i><s style="left:${(x.hp / x.max) * 100}%;width:0"></s></div>
+      <div class="hpt">${G.icon('hull')} Scafo <b class="num hpv">${x.hp}</b> / ${x.max}<span class="neg hpl"></span></div>
+      ${x.mods && x.mods.length ? `<div class="tags">${x.mods.map(m => `<span class="tag mod">${esc(m)}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  const chip = (n, v, cls) => `<span class="cchip ${cls || ''}"><em>${esc(n)}</em><b class="num">${v > 0 && cls !== 'base' ? '+' : ''}${v}</b></span>`;
+  function combatResult(ev) {
+    if (ev.role === 'att') {
+      if (ev.defAfter.dead) return [ev.defAfter.conquered ? 'Colonia conquistata!' : ev.def.kind === 'natives' ? 'Nativi sottomessi!' : 'Vittoria!', 'win'];
+      if (ev.attAfter.dead) return [isSquadEv(ev) ? 'Squadra distrutta' : 'Nave perduta', 'lose'];
+      return ['Scontro senza vincitori', 'mid'];
+    }
+    if (ev.defAfter.dead) return [ev.def.kind === 'colony' ? (ev.defAfter.conquered ? 'Colonia conquistata dal nemico' : 'Colonia distrutta') : 'Nave perduta', 'lose'];
+    if (ev.attAfter.dead) return ['Attacco respinto!', 'win'];
+    return [ev.role === 'def' ? 'Hai resistito all\'attacco' : 'Scontro', 'mid'];
+  }
+  // ---- combattimento di squadra: un tiro per ogni nave ----
+  const isSquadEv = ev => !!(ev.shots && ev.shots.length && ev.att && ev.att.members);
+  function squadFighter(ev) {
+    const col = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
+    const mem = ev.att.members;
+    return `<div class="fside side-l squadf" id="fl" style="--c:${col}">
+      <div class="sqhead"><div class="fpic sm"><img src="${squadURL(mem, col)}" alt=""><span class="dmgfly"></span></div><div><div class="fn">${esc(ev.att.name)}</div><div class="fo">${esc(ev.att.owner)}${ev.att.seat === V.you ? ' (tu)' : ''} · ${mem.length} navi</div></div></div>
+      <div class="sqmembers">${mem.map(m => `<div class="sqm" id="sm${m.id}"><span class="stamp"></span><img src="${G.shipURL({ type: m.type }, col)}" alt=""><b>${esc(m.name)}</b><div class="hpbar"><i style="width:${m.hp / m.max * 100}%"></i><s style="left:${m.hp / m.max * 100}%;width:0"></s></div><small><span class="hpv">${m.hp}</span>/${m.max}</small></div>`).join('')}</div>
+    </div>`;
+  }
+  function squadCombatHTML(ev) {
+    const attCol = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
+    const defCol = ev.def.seat >= 0 ? D.FACTIONS[V.seats[ev.def.seat].fid].color : '#ff6b7d';
+    const r0 = ev.shots[0].roll;
+    return `<header class="ev-head pending" id="cbHead"><span class="ev-ic">${G.icon('fleet')}</span><div><small>Attacco di squadra · turno ${ev.turn} · ${esc(ev.where)}</small><h2 id="cbTitle">${ev.role === 'def' ? 'Una squadra nemica ti attacca!' : 'La squadra apre il fuoco…'}</h2></div></header>
+      <div class="arena">
+        ${squadFighter(ev)}
+        <div class="amid"><div class="vs">VS</div><div class="beam" id="cbBeam"></div><div class="beam back" id="cbBeam2"></div></div>
+        ${fighter(ev.def, 'r')}
+      </div>
+      <div class="cb-steps">
+        <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span><div class="chips">${chip('base', r0.dBase, 'base')}${r0.dBon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r0.dBon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div><span class="formula">+ un dado per ogni colpo</span></div>
+        ${ev.shots.map((sh, i) => { const r = sh.roll, atk = r.aTot - r.aRoll; return `<div class="cstep shot" data-st="s${i}" style="--c:${attCol}">
+          <img class="shimg" src="${G.shipURL({ type: sh.type }, attCol)}" alt=""><span class="shn"><b>${esc(sh.name)}</b><small>attacco ${atk}${r.bon.length ? ` (${r.bon.map(b => esc(b.n) + ' ' + (b.v > 0 ? '+' : '') + b.v).join(', ')})` : ''}</small></span>
+          <div class="die sm" id="sA${i}" style="--c:${attCol}">?</div><span class="dvs">contro</span><div class="die sm" id="sD${i}" style="--c:${defCol}">?</div>
+          <span class="shcalc" id="sC${i}"></span>${r.mods.map(m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}</span>`).join('')}
+          <span class="bigdmg xs" id="sX${i}">${sh.dmg}</span></div>`; }).join('')}
+        <div class="cstep calc" data-st="calc"><span class="formula">Danni totali della squadra: ${ev.shots.map(sh => sh.dmg).join(' + ')}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>
+        <div class="cstep ret" data-st="ret">${ev.ret ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">${esc(ev.def.name)} risponde al fuoco su <b>${esc(ev.retTo ? ev.retTo.name : 'la squadra')}</b></span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">nessuno${ev.defAfter.dead ? ': il bersaglio è stato abbattuto' : ''}</span>`}</div>
+      </div>
+      <div class="cb-end" id="cbEnd">
+        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+        ${ev.role === 'att' ? lootHTML(ev) : ''}
+      </div>`;
+  }
+  async function playSquad(ev, instant, run) {
+    const box = $('#evtBox');
+    const fast = () => instant || run.skip;
+    const wait = ms => (fast() ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
+    const alive = () => ui.cbRun === run;
+    const show = st => { const el = box.querySelector(`[data-st="${st}"]`); if (el) el.classList.add('on'); };
+    const live = !instant;
+    if (live && window.Music) Music.battle(true);
+    const endBattle = () => { if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800); };
+    const setBar = (el, hp0, hp, max) => {
+      if (!el) return;
+      el.querySelector('.hpbar i').style.width = (hp / max) * 100 + '%';
+      const sEl = el.querySelector('.hpbar s'); sEl.style.left = (hp / max) * 100 + '%'; sEl.style.width = (Math.max(0, hp0 - hp) / max) * 100 + '%';
+      const v = el.querySelector('.hpv'); if (v) v.textContent = hp;
+    };
+    const fly = (el, n) => { if (!el || fast()) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); const f = el.querySelector('.dmgfly'); if (f) { f.textContent = '−' + n; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); } };
+    const rollDie = async (id, val) => {
+      const d = $('#' + id); if (!d) return;
+      if (!fast()) { d.classList.add('rolling'); for (let i = 0; i < 9 && !run.skip && alive(); i++) { d.textContent = 1 + Math.floor(Math.random() * 6); sfx('tick'); await new Promise(rs => setTimeout(rs, 45 + i * 6)); } d.classList.remove('rolling'); }
+      d.textContent = val; d.classList.add('landed'); if (val === 6) d.classList.add('six');
+      if (!fast()) sfx('land');
+    };
+    if (live) sfx('charge');
+    await wait(450); if (!alive()) return endBattle();
+    show('def'); await wait(600); if (!alive()) return endBattle();
+    const fr = $('#fr');
+    let tHp = ev.def.hp;
+    for (let i = 0; i < ev.shots.length; i++) {
+      const sh = ev.shots[i], r = sh.roll;
+      show('s' + i); const mEl = $('#sm' + sh.id); if (mEl) mEl.classList.add('firing');
+      await wait(200);
+      await rollDie('sA' + i, r.aRoll); if (!alive()) return endBattle();
+      await rollDie('sD' + i, r.dRoll); if (!alive()) return endBattle();
+      $('#sC' + i).innerHTML = `${r.aTot} vs ${r.dTot}`;
+      if (r.crit && !fast()) sfx('crit'); else if (r.evade && !fast()) sfx('evade');
+      const beam = $('#cbBeam'); if (beam && !fast()) { beam.classList.remove('fire'); void beam.offsetWidth; beam.classList.add('fire'); sfx('shot'); }
+      await wait(300); if (!alive()) return endBattle();
+      box.querySelector(`[data-st="s${i}"]`).classList.add('hit');
+      if (!fast()) sfx(sh.tHp <= 0 ? 'boom' : 'hit');
+      if (fr) { fr.querySelector('.hpbar i').style.width = (sh.tHp / ev.def.max) * 100 + '%'; const sEl = fr.querySelector('.hpbar s'); sEl.style.left = (sh.tHp / ev.def.max) * 100 + '%'; sEl.style.width = (Math.max(0, ev.def.hp - sh.tHp) / ev.def.max) * 100 + '%'; fr.querySelector('.hpv').textContent = sh.tHp; fr.querySelector('.hpl').textContent = ` (−${ev.def.hp - sh.tHp})`; }
+      fly(fr, sh.dmg); tHp = sh.tHp;
+      if (mEl) mEl.classList.remove('firing');
+      await wait(450); if (!alive()) return endBattle();
+    }
+    if (ev.defAfter.dead && fr) { fr.classList.add('dead'); fr.querySelector('.stamp').textContent = ev.defAfter.conquered ? 'Conquistata' : ev.defAfter.razed ? 'Rasa al suolo' : ev.def.kind === 'natives' ? 'Sottomessi' : 'Distrutto'; }
+    show('calc'); await wait(700); if (!alive()) return endBattle();
+    show('ret');
+    if (ev.ret && ev.retTo) {
+      const b2 = $('#cbBeam2'); if (b2 && !fast()) { b2.classList.add('fire'); sfx('shot'); }
+      await wait(400); if (!alive()) return endBattle();
+      const m0 = ev.att.members.find(m => m.id === ev.retTo.id), m1 = ev.attAfter.members.find(m => m.id === ev.retTo.id);
+      const el = $('#sm' + ev.retTo.id);
+      if (m0 && m1) { setBar(el, m0.hp, m1.hp, m0.max); if (el && !fast()) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } if (!fast()) sfx(m1.dead ? 'boom' : 'hit'); }
+    }
+    for (const m of ev.attAfter.members) if (m.dead) { const el = $('#sm' + m.id); if (el) { el.classList.add('dead'); el.querySelector('.stamp').textContent = 'Perduta'; } }
+    await wait(600); if (!alive()) return endBattle();
+    const [res, cls] = combatResult(ev);
+    const head = $('#cbHead'); head.classList.remove('pending'); head.classList.add(cls, 'reveal');
+    $('#cbTitle').textContent = res;
+    if (live) sfx(cls === 'lose' ? 'lose' : 'win');
+    if (live && ev.role === 'att') setTimeout(() => { if (alive()) lootSfx(ev); }, run.skip ? 300 : 1100);
+    endBattle();
+    $('#cbEnd').classList.add('on');
+    const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
+    const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus(); }
+  }
+  function combatHTML(ev) {
+    if (isSquadEv(ev)) return squadCombatHTML(ev);
+    const r = ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
+    const attCol = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
+    const defCol = ev.def.seat >= 0 ? D.FACTIONS[V.seats[ev.def.seat].fid].color : '#ff6b7d';
+    return `<header class="ev-head pending" id="cbHead"><span class="ev-ic">${G.icon('atk')}</span><div><small>Combattimento · turno ${ev.turn} · ${esc(ev.where)}</small><h2 id="cbTitle">${ev.role === 'def' ? 'Sei sotto attacco!' : 'Combattimento in corso…'}</h2></div></header>
+      <div class="arena">
+        ${fighter(ev.att, 'l')}
+        <div class="amid"><div class="vs">VS</div><div class="beam" id="cbBeam"></div><div class="beam back" id="cbBeam2"></div></div>
+        ${fighter(ev.def, 'r')}
+      </div>
+      <div class="cb-steps">
+        ${r ? `
+        <div class="cstep" data-st="atk" style="--c:${attCol}"><span class="sl">${G.icon('atk')} Attacco</span><div class="chips">${chip('base', r.base, 'base')}${r.bon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r.bon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div></div>
+        <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span><div class="chips">${chip('base', r.dBase, 'base')}${r.dBon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r.dBon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div></div>
+        <div class="cstep dice-row" data-st="dice">
+          <div class="dbox" style="--c:${attCol}"><div class="die" id="dieA">?</div><small>dado attacco</small><b class="dtot" id="totA"></b></div>
+          <div class="dvs">contro</div>
+          <div class="dbox" style="--c:${defCol}"><div class="die" id="dieD">?</div><small>dado difesa</small><b class="dtot" id="totD"></b></div>
+        </div>
+        <div class="cstep calc" data-st="calc"><span class="formula">Danni = attacco <b>${r.aTot}</b> − difesa <b>${r.dTot}</b> + 3</span>${r.mods.map(m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}: ${esc(m.t)}</span>`).join('')}<span class="bigdmg" id="cbDmg">${ev.dmg}</span><small>danni</small></div>
+        ` : `<div class="cstep calc" data-st="calc"><span class="formula">${ev.fixed ? 'Attacco speciale da carta: danni fissi' : 'Danni inflitti'}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>`}
+        <div class="cstep ret" data-st="ret">${ev.ret ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">${esc(ev.def.name)} risponde al fuoco</span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">nessuno</span>`}</div>
+      </div>
+      <div class="cb-end" id="cbEnd">
+        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+        ${ev.role === 'att' ? lootHTML(ev) : ''}
+      </div>`;
+  }
+  // ---- effetti sonori (public/sfx.js, volume separato dalla musica) ----
+  const sfx = k => { if (window.Sfx) window.Sfx.play(k); };
+  // suono del bottino in base a cosa contiene, uno dopo l'altro
+  function lootSfx(ev) {
+    const l = ev && ev.loot; if (!l) return;
+    const seq = [];
+    if (Object.values(l.res || {}).some(v => v)) seq.push('coins');
+    if ((l.cards || []).length) seq.push('card');
+    if ((l.specials || []).length) seq.push('special');
+    if (l.pts) seq.push('pts');
+    seq.forEach((k, i) => setTimeout(() => sfx(k), i * 450));
+  }
+  // ---- sequenza animata del combattimento ----
+  async function playCombat(ev, instant) {
+    const run = ui.cbRun = {};
+    if (isSquadEv(ev)) return playSquad(ev, instant, run);
+    const box = $('#evtBox');
+    const wait = ms => (instant || run.skip ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
+    const alive = () => ui.cbRun === run;
+    const show = st => { const el = box.querySelector(`[data-st="${st}"]`); if (el) el.classList.add('on'); };
+    const r = ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
+    const hp = (side, x, after) => {
+      const f = $('#f' + side); if (!f) return;
+      const lost = Math.max(0, x.hp - after.hp);
+      f.querySelector('.hpbar i').style.width = (after.hp / x.max) * 100 + '%';
+      const sEl = f.querySelector('.hpbar s'); sEl.style.left = (after.hp / x.max) * 100 + '%'; sEl.style.width = (lost / x.max) * 100 + '%';
+      f.querySelector('.hpv').textContent = after.hp;
+      f.querySelector('.hpl').textContent = lost ? ` (−${lost})` : '';
+      if (lost && !instant && !run.skip) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); const fl = f.querySelector('.dmgfly'); fl.textContent = '−' + lost; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
+    };
+    const kill = (side, x, after) => {
+      const f = $('#f' + side); if (!f || !after.dead) return;
+      f.classList.add('dead');
+      f.querySelector('.stamp').textContent = after.conquered ? 'Conquistata' : after.razed ? 'Rasa al suolo' : x.kind === 'natives' ? 'Sottomessi' : 'Distrutto';
+    };
+    const rollDie = async (id, val) => {
+      const d = $('#' + id); if (!d) return;
+      if (!instant && !run.skip) {
+        d.classList.add('rolling');
+        for (let i = 0; i < 14 && !run.skip && alive(); i++) { d.textContent = 1 + Math.floor(Math.random() * 6); sfx('tick'); await new Promise(rs => setTimeout(rs, 55 + i * 6)); }
+        d.classList.remove('rolling');
+      }
+      d.textContent = val; d.classList.add('landed');
+      if (!instant && !run.skip) sfx('land');
+      if (val === 6) d.classList.add('six');
+    };
+    const live = !instant;
+    if (live && window.Music) Music.battle(true);
+    const endBattle = () => { if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800); };
+    if (live) sfx('charge');
+    await wait(450); if (!alive()) return endBattle();
+    show('atk'); await wait(700); if (!alive()) return endBattle();
+    show('def'); await wait(700); if (!alive()) return endBattle();
+    if (r) {
+      show('dice'); await wait(250);
+      await rollDie('dieA', r.aRoll); if (!alive()) return endBattle();
+      $('#totA').innerHTML = `${r.aTot - r.aRoll} + ${r.aRoll} = <span>${r.aTot}</span>`;
+      if (r.crit && !instant && !run.skip) sfx('crit');
+      await wait(350);
+      await rollDie('dieD', r.dRoll); if (!alive()) return endBattle();
+      $('#totD').innerHTML = `${r.dTot - r.dRoll} + ${r.dRoll} = <span>${r.dTot}</span>`;
+      if (r.evade && !instant && !run.skip) sfx('evade');
+      await wait(600); if (!alive()) return endBattle();
+    }
+    show('calc');
+    const beam = $('#cbBeam'); if (beam && !instant && !run.skip) { beam.classList.add('fire'); sfx('shot'); }
+    await wait(450); if (!alive()) return endBattle();
+    if (!instant && !run.skip) sfx(ev.defAfter.dead ? 'boom' : 'hit');
+    hp('r', ev.def, ev.defAfter);
+    await wait(500); kill('r', ev.def, ev.defAfter);
+    await wait(ev.defAfter.dead ? 900 : 500); if (!alive()) return endBattle();
+    show('ret');
+    if (ev.ret) {
+      const b2 = $('#cbBeam2'); if (b2 && !instant && !run.skip) { b2.classList.add('fire'); sfx('shot'); }
+      await wait(450); if (!alive()) return endBattle();
+      if (!instant && !run.skip) sfx(ev.attAfter.dead ? 'boom' : 'hit');
+    }
+    hp('l', ev.att, ev.attAfter);
+    await wait(400); kill('l', ev.att, ev.attAfter);
+    await wait(500); if (!alive()) return endBattle();
+    const [res, cls] = combatResult(ev);
+    const head = $('#cbHead'); head.classList.remove('pending'); head.classList.add(cls, 'reveal');
+    $('#cbTitle').textContent = res;
+    if (live) sfx(cls === 'lose' ? 'lose' : 'win');
+    if (live && ev.role === 'att') setTimeout(() => { if (alive()) lootSfx(ev); }, run.skip ? 300 : 1100);
+    endBattle();
+    $('#cbEnd').classList.add('on');
+    const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
+    const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus(); }
+  }
+  function eventHTML(ev) {
+    if (ev.type === 'combat') return combatHTML(ev);
+    return `<header class="ev-head win reveal"><span class="ev-ic">${G.icon(ev.loot.specials.length && !Object.keys(ev.loot.res).length ? 'star' : 'salvage')}</span><div><small>Turno ${ev.turn}${ev.src ? ' · ' + esc(ev.src) : ''}</small><h2>${esc(ev.title)}</h2></div></header>
+      ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      ${lootHTML(ev) || '<p class="hint">Niente di utile questa volta.</p>'}`;
+  }
+  function showEvent(ev, mode) {
+    ui.evMode = mode; ui.evCur = ev; ui.cbRun = null;
+    const evs = me().events || [];
+    const idx = evs.findIndex(e => e.id === ev.id);
+    const isCombat = ev.type === 'combat';
+    const skip = isCombat ? `<button id="evtSkip">Salta animazione</button>` : '';
+    const foot = mode === 'new'
+      ? `${skip}<span class="hint"></span><button id="evtNext" class="primary" ${isCombat ? 'disabled' : ''}>Continua</button>`
+      : `<button id="evtPrev" ${idx > 0 ? '' : 'disabled'}>← Precedente</button><span class="hint">${idx + 1} di ${evs.length}</span>${isCombat ? '<button id="evtReplay">Rivedi lo scontro</button>' : ''}<button id="evtOlder" ${idx < evs.length - 1 ? '' : 'disabled'}>Successivo →</button><button id="evtClose" class="primary">Chiudi</button>`;
+    $('#evtBox').innerHTML = eventHTML(ev) + `<footer class="modal-foot ev-foot">${foot}</footer>`;
+    $('#evtBox').classList.toggle('combat', isCombat);
+    $('#evt').classList.remove('hidden');
+    if (isCombat) playCombat(ev, mode === 'log');
+    else if (mode === 'new') lootSfx(ev);
+    const sk = $('#evtSkip'); if (sk) sk.onclick = () => { if (ui.cbRun) ui.cbRun.skip = true; };
+    if (mode === 'new') {
+      updateEvtCount();
+      $('#evtNext').onclick = () => {
+        sessionStorage.setItem(evKey(), String(Math.max(ev.id, +(sessionStorage.getItem(evKey()) || 0))));
+        ui.cbRun = null;
+        $('#evt').classList.add('hidden');
+        const n = pendingEvents()[0];
+        if (n) showEvent(n, 'new');
+      };
+      if (!isCombat) $('#evtNext').focus();
+    } else {
+      $('#evtClose').onclick = () => { ui.cbRun = null; $('#evt').classList.add('hidden'); };
+      $('#evtPrev').onclick = () => showEvent(evs[idx - 1], 'log');
+      $('#evtOlder').onclick = () => showEvent(evs[idx + 1], 'log');
+      const rp = $('#evtReplay'); if (rp) rp.onclick = () => showEvent(ev, 'replay');
+    }
+  }
+  $('#btnEvents').onclick = () => {
+    const evs = me().events || [];
+    if (!evs.length) { toast('Nessun combattimento o bottino da mostrare per ora.'); return; }
+    showEvent(evs[evs.length - 1], 'log');
+  };
+  document.addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === ' ') && !$('#evt').classList.contains('hidden')) { e.preventDefault(); const sk = $('#evtSkip'); if (sk && !sk.classList.contains('hidden') && ui.cbRun && !ui.cbRun.skip) { sk.click(); return; } const b = $('#evtNext') || $('#evtClose'); if (b && !b.disabled) b.click(); } });
+
+  function renderOver() {
+    $('#over').classList.remove('hidden');
+    const w = V.winner;
+    $('#overTitle').textContent = w === V.you ? 'Hai conquistato lo spazio profondo!' : w >= 0 ? `Vince ${V.seats[w].name}` : 'Gli alieni hanno vinto';
+    const rows = V.players.map((p, i) => [i, p.score]).sort((a, b) => b[1] - a[1]);
+    $('#overBody').innerHTML = `<table class="scoretable">${rows.map(([i, s]) => `<tr><td>${G.emblem(V.players[i].fid, 18)} ${esc(V.seats[i].name)}</td><td>${esc(D.FACTIONS[V.players[i].fid].name)}</td><td class="n">${s} punti</td></tr>`).join('')}</table>`;
+  }
+
+  // ---------- superficie ----------
+  const sc = $('#surfCanvas'), sctx = sc.getContext('2d');
+  let SW = 0, SH = 0, sLayout = null;
+  const sro = new ResizeObserver(() => { if (ui.surf) drawSurface(); }); sro.observe(sc);
+  function openSurface(k) { ui.surf = k; ui.surfTile = null; $('#surface').classList.remove('hidden'); renderSurface(); }
+  function closeSurface() { ui.surf = null; $('#surface').classList.add('hidden'); }
+  $('#surfClose').onclick = closeSurface;
+
+  // numeri brevi con la virgola italiana
+  const fmtN = v => { const r = Math.round(v * 10) / 10; return String(r).replace('.', ','); };
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtN(Math.abs(v));
+  const RICH_N = ['Scarsa', 'Normale', 'Ricca', 'Abbondante'];
+  const TERR_D = {
+    piana: 'Terreno solido e pianeggiante: accoglie quasi tutti gli edifici standard, senza bonus particolari.',
+    montagna: 'Rilievi pieni di minerali: qui le miniere producono il doppio dei metalli.',
+    cratere: 'Conca da impatto, stabile e riparata: si costruisce come in pianura.',
+    ghiaccio: 'Acqua congelata a portata di trivella: gli estrattori di ghiaccio rendono il doppio.',
+    fertile: 'Suolo vivo e umido: i biodomi agricoli producono il doppio del cibo.',
+    cristalli: 'Vene di cristalli di terre rare: le raffinerie rendono il doppio.',
+    termico: 'Calore che risale dal sottosuolo: le centrali geotermiche rendono il doppio (e si possono costruire solo qui o sulla lava).',
+    rovine: 'Resti di una civiltà scomparsa: un laboratorio costruito qui studia i reperti e produce il doppio della scienza.',
+    acqua: 'Mare aperto, niente fondamenta: gli edifici normali affondano. Qui vanno solo le piattaforme di dissalazione.',
+    lava: 'Roccia fusa: nessuna fondamenta regge, tranne quelle delle centrali geotermiche.',
+    nube: 'Strato di nubi di un gigante gassoso: solo strutture fluttuanti (energia, magazzini, laboratori, difese) e collettori di gas.',
+    tempesta: 'Vortice di tempesta perenne: impossibile costruire qualsiasi cosa.',
+  };
+  const terrCache = new Map();
+  function terrURL(tt, ptype) {
+    const k = tt + ptype;
+    if (!terrCache.has(k)) {
+      const c = document.createElement('canvas'); c.width = c.height = 120;
+      G.drawTerrain(c.getContext('2d'), 60, 60, 58, tt, 4242, ptype);
+      terrCache.set(k, c.toDataURL());
+    }
+    return terrCache.get(k);
+  }
+  const rchipH = (k, v, label, why, cls) => `<span class="rchip ${cls || (v > 0 ? 'pos' : v < 0 ? 'neg' : '')}">${resIcon(k)}<b>${sgn(v)}</b><small>${esc(label || D.RES_NAME[k])}</small>${why && why.length ? `<em>${why.map(w => `<i class="${w.c}">${esc(w.t)}</i>`).join('')}</em>` : ''}</span>`;
+  const fxChip = (icon, txt, sub) => `<span class="rchip fx">${IC(icon)}<b>${esc(txt)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
+
+  // effetti reali di un edificio su una certa zona di una certa colonia, con il perché dei numeri
+  function bEffects(bid, terr, o) {
+    const b = D.BUILD[bid], fac = myFac(), out = { prod: [], use: [], fx: [], tips: [] };
+    for (const k in b.prod || {}) {
+      let v = b.prod[k]; const why = [];
+      if (b.bonus && b.bonus === terr) { v *= 2; why.push({ t: '×2 ' + D.TERR[terr].n.toLowerCase(), c: 'good' }); }
+      if (b.r && k === b.r) {
+        const m = R.richMult(o.rich[b.r]);
+        if (m !== 1) why.push({ t: `×${fmtN(m)} sottosuolo ${RICH_N[o.rich[b.r]].toLowerCase()}`, c: m > 1 ? 'good' : 'bad' });
+        v *= m;
+      }
+      if (['cr', 'met', 'food', 'sci'].includes(k)) {
+        const m = D.mod(fac, k);
+        if (m !== 1) why.push({ t: `×${fmtN(m)} ${fac.name}`, c: m > 1 ? 'good' : 'bad' });
+        v *= m;
+      }
+      out.prod.push({ k, v, why });
+    }
+    for (const k in b.use || {}) out.use.push({ k, v: -b.use[k] });
+    if (b.up) out.use.push({ k: 'en', v: -b.up, label: 'Energia (manutenzione)' });
+    if (b.store) out.fx.push(['store', `+${b.store} capacità`, 'per ogni risorsa immagazzinabile']);
+    if (b.def) out.fx.push(['def', `+${Math.round(b.def * D.mod(fac, 'def'))} difesa`, `e +${Math.round(b.def * D.mod(fac, 'def'))} integrità massima`]);
+    if (b.vis) out.fx.push(['eye', `+${b.vis} raggio visivo`, 'vedi più lontano nella galassia']);
+    if (b.hand) out.fx.push(['info', `+${b.hand} carta in mano`, 'massimo +2 in totale']);
+    if (b.cp) out.fx.push(['next', `+${b.cp} Punto Comando`, 'un\'azione in più ogni turno']);
+    if (bid === 'factory' || bid === 'assembly') out.fx.push(['build', '+1 cantiere', 'un ordine e un lavoro in più per turno (max 4)']);
+    if (bid === 'factory') out.fx.push(['fleet', '−10% costo navi', 'per fabbrica, fino a −30%']);
+    if (bid === 'port') out.fx.push(['fleet', 'Costruisci navi qui', 'e ripara e potenzia le navi in orbita']);
+    if (bid === 'xeno') out.fx.push(['alien', 'Danni alieni dimezzati', 'su questa colonia']);
+    if (bid === 'cryo') out.fx.push(['food', 'Conserva il cibo', '']);
+    if (b.bonus && b.bonus !== terr) out.tips.push(`Su ${D.TERR[b.bonus].n.toLowerCase()} renderebbe il doppio.`);
+    if (b.r) out.tips.push(`La resa dipende dalla ricchezza di ${D.RES_NAME[b.r].toLowerCase()} del pianeta: qui è ${RICH_N[o.rich[b.r]].toLowerCase()} (×${fmtN(R.richMult(o.rich[b.r]))}).`);
+    return out;
+  }
+
+  function surfOrders(o, st) {
+    const used = o.col.ord && o.col.ord.t === V.turn ? o.col.ord.n : 0;
+    return Math.max(0, st.slots - used);
+  }
+
+  function renderSurface() {
+    const h = V.hexes[ui.surf];
+    if (!h || !h.obj || h.obj.owner !== V.you || !h.obj.tiles) { closeSurface(); return; }
+    const o = h.obj, pt = D.PTYPES[o.ptype];
+    const st = R.colonyStats(o, myFac()), p = me();
+    $('#surfTitle').textContent = o.name;
+    $('#surfSub').innerHTML = [
+      [o.kind === 'moon' ? 'orbit' : 'planet', `${o.kind === 'moon' ? 'Satellite' : 'Pianeta'} ${pt.n.toLowerCase()}`],
+      ['zones', D.SIZES[o.size].n], ['grav', `${o.grav} g`], ['temp', `${o.temp} °C`], ['atmo', `Atmosfera ${o.atmo.toLowerCase()}`],
+    ].map(([i, t]) => `<span class="trait">${IC(i)}${esc(t)}</span>`).join('') +
+      `<span class="trait rich"><b>Sottosuolo</b>${['met', 'water', 'food', 'rare'].map(k => `<span title="${esc(D.RES_NAME[k])}: ${RICH_N[o.rich[k]]}">${resIcon(k)}${pips(o.rich[k])}</span>`).join('')}</span>`;
+    const ordLeft = surfOrders(o, st), active = Math.min(st.queue, st.slots), rev = o.tiles.filter(x => x.rev).length;
+    const tile = (icon, label, big, sub, extra, cls) => `<div class="sst ${cls || ''}">${IC(icon)}<label>${label}</label><b>${big}</b>${extra || ''}<small>${sub}</small></div>`;
+    const hpPct = Math.min(100, o.col.hp / st.maxhp * 100);
+    const tiles = tile('def', 'Integrità', `${o.col.hp}<span>/${st.maxhp}</span>`, hpPct < 100 ? 'Si ripara di 3 punti ogni turno' : 'Colonia intatta', `<span class="bar"><i style="width:${hpPct}%;background:${hpPct < 35 ? 'var(--bad)' : hpPct < 70 ? '#ffc23d' : 'var(--good)'}"></i></span>`) +
+      tile('hull', 'Difesa', st.def, st.def ? 'Riduce i danni degli attacchi' : 'Nessuna difesa: costruisci torrette') +
+      tile('build', 'Cantieri', `${active}<span>/${st.slots}</span>`, `${st.queue > st.slots ? `${st.queue - st.slots} in coda · ` : ''}ordini rimasti: <b class="${ordLeft ? 'okc' : 'noc'}">${ordLeft}</b>`, '', ordLeft ? '' : 'warn') +
+      tile('zones', 'Spedizione', o.col.exp === V.turn ? 'Inviata' : 'Pronta', `Zone esplorate ${rev}/${o.tiles.length}`, '', o.col.exp === V.turn ? 'dim' : 'ok') +
+      tile('store', 'Stoccaggio', `+${st.store}`, `Capacità dell'impero: ${p.totals.store}`);
+    const res = D.RES.map(r => {
+      const net = st.net[r.k], use = st.use[r.k] + (r.k === 'en' ? st.up : 0);
+      const have = Math.floor(p.res[r.k] || 0), capped = D.CAPPED.includes(r.k);
+      return `<div class="ssr ${net > 0 ? 'pos' : net < 0 ? 'neg' : 'zero'}" style="--rc:${r.c}"><div class="ssr-h">${resIcon(r.k)}<span>${esc(r.n)}</span></div><b>${net > 0 ? '+' : ''}${net}<small>/turno</small></b><small>prod. ${st.prod[r.k]} · cons. ${use}</small><small class="have">scorte ${have}${capped ? ` / ${p.totals.store}` : ''}</small></div>`;
+    }).join('');
+    $('#surfStats').innerHTML = `<div class="ss-tiles">${tiles}</div><div class="ss-res-title">Produzione di questa colonia, al netto dei consumi</div><div class="ss-res">${res}</div>`;
+    drawSurface();
+    renderSurfPanel();
+  }
+
+  const buildQueueC = o => o.tiles.filter(t => t.c).sort((a, b) => a.c.o - b.c.o);
+  function drawSurface() {
+    const h = ui.surf && V.hexes[ui.surf];
+    if (!h || !h.obj.tiles) return;
+    const o = h.obj, pt = D.PTYPES[o.ptype];
+    const r = sc.getBoundingClientRect();
+    SW = r.width; SH = r.height;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    sc.width = SW * dpr; sc.height = SH * dpr;
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rad = D.SIZES[o.size].rad;
+    const s = Math.min(SW / (SQ3 * (2 * rad + 1) + 0.4), SH / (3 * rad + 2.4));
+    sLayout = { s, cx: SW / 2, cy: SH / 2 };
+    const g = sctx.createRadialGradient(SW / 2, SH * 0.2, 10, SW / 2, SH / 2, Math.max(SW, SH));
+    g.addColorStop(0, G.shade(pt.col[1], -0.3)); g.addColorStop(1, '#03050a');
+    sctx.fillStyle = g; sctx.fillRect(0, 0, SW, SH);
+    const pos = t => [sLayout.cx + s * SQ3 * (t.q + t.r / 2), sLayout.cy + s * 1.5 * t.r];
+    const col = myFac().color;
+    o.tiles.forEach((t, i) => {
+      const [x, y] = pos(t);
+      if (t.rev) {
+        G.drawTerrain(sctx, x, y, s - 1.5, t.t, o.seed + i * 97, o.ptype);
+        if (t.b) G.drawBuilding(sctx, t.b, x, y + s * 0.08, s * 0.95, col);
+        if (t.c) {
+          sctx.globalAlpha = 0.45; G.drawBuilding(sctx, t.c.b, x, y + s * 0.08, s * 0.95, col); sctx.globalAlpha = 1;
+          sctx.strokeStyle = '#ffc23d'; sctx.lineWidth = 1.5; sctx.setLineDash([4, 3]);
+          G.hexPath(sctx, x, y, s - 6); sctx.stroke(); sctx.setLineDash([]);
+          const active = buildQueueC(o).slice(0, R.colonyStats(o, myFac()).slots).includes(t);
+          sctx.fillStyle = 'rgba(5,8,15,.8)'; sctx.beginPath(); sctx.roundRect(x - s * 0.42, y + s * 0.38, s * 0.84, s * 0.3, 5); sctx.fill();
+          sctx.fillStyle = '#ffc23d'; sctx.font = `600 ${Math.max(10, Math.round(s * 0.17))}px "Chakra Petch", sans-serif`; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+          sctx.fillText(active ? `${t.c.left} turn${t.c.left === 1 ? 'o' : 'i'}` : 'in coda', x, y + s * 0.53); sctx.textBaseline = 'alphabetic';
+        }
+      } else {
+        const near = o.tiles.some(x2 => x2.rev && dist(x2, t) === 1);
+        G.hexPath(sctx, x, y, s - 1.5);
+        sctx.fillStyle = near ? 'rgba(30,40,60,.85)' : 'rgba(10,14,24,.92)'; sctx.fill();
+        if (near) {
+          sctx.setLineDash([5, 4]); sctx.strokeStyle = G.alpha(col, 0.55); sctx.lineWidth = 1.5; sctx.stroke(); sctx.setLineDash([]);
+          sctx.fillStyle = G.alpha(col, 0.8); sctx.font = `600 ${Math.round(s * 0.4)}px "Chakra Petch", sans-serif`; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+          sctx.fillText('?', x, y);
+        }
+      }
+      if (ui.surfTile === i) { G.hexPath(sctx, x, y, s - 3); sctx.strokeStyle = '#fff'; sctx.lineWidth = 2.5; sctx.stroke(); }
+    });
+  }
+  sc.addEventListener('click', e => {
+    if (!sLayout) return;
+    const o = V.hexes[ui.surf].obj;
+    const x = e.offsetX - sLayout.cx, y = e.offsetY - sLayout.cy, s = sLayout.s;
+    const q = (SQ3 / 3 * x - y / 3) / s, r = (2 / 3 * y) / s;
+    let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
+    const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dz > dy) rz = -rx - ry;
+    const i = o.tiles.findIndex(t => t.q === rx && t.r === rz);
+    ui.surfTile = i >= 0 ? i : null;
+    drawSurface(); renderSurfPanel();
+  });
+
+  // scheda completa di un edificio: cosa dà, cosa consuma, quanto costa, cosa serve
+  function bCard(bid, t, o, mode, ctx) {
+    const b = D.BUILD[bid], col = myFac().color, p = me();
+    const ef = bEffects(bid, t.t, o);
+    const time = D.buildTime(bid);
+    const ideal = (b.bonus && b.bonus === t.t) || (b.on && b.on.includes(t.t));
+    const tech = D.techFor(bid), unlocked = D.isUnlocked(bid, p.techs || []);
+    let badge = '';
+    if (mode === 'opt' && !unlocked) badge = `<span class="bbadge lock">${IC('research')}Da ricercare</span>`;
+    else if (b.bonus && b.bonus === t.t) badge = `<span class="bbadge good">${IC('check')}Resa doppia qui</span>`;
+    else if (b.on && b.on.includes(t.t)) badge = `<span class="bbadge good">${IC('check')}Adatto a questa zona</span>`;
+    let html = `<article class="bc ${mode} ${mode === 'opt' && !unlocked ? 'locked' : ''} ${ideal ? 'ideal' : ''}">
+      <header><img src="${G.buildingURL(bid, col)}" alt=""><div><h4>${esc(b.n)}</h4><p class="bk">${esc(b.cat)}${mode === 'opt' ? ` · ${IC('hourglass')} ${time} turn${time === 1 ? 'o' : 'i'} di lavoro` : ''}</p></div>${badge}</header>
+      <p class="bd">${esc(b.d || '')}</p><div class="bfx">`;
+    if (ef.prod.length) html += `<div class="bfg"><label>${mode === 'built' ? 'Produce qui' : 'Produrrebbe qui'} ogni turno</label><div class="rchips">${ef.prod.map(x => rchipH(x.k, x.v, null, x.why)).join('')}</div></div>`;
+    if (ef.use.length) html += `<div class="bfg"><label>Consuma ogni turno</label><div class="rchips">${ef.use.map(x => rchipH(x.k, x.v, x.label)).join('')}</div></div>`;
+    else if (ef.prod.length) html += `<div class="bfg"><label>Consuma ogni turno</label><div class="rchips"><span class="rchip zero"><b>Niente</b><small>nessun consumo</small></span></div></div>`;
+    if (ef.fx.length) html += `<div class="bfg"><label>Effetti</label><div class="rchips">${ef.fx.map(f => fxChip(...f)).join('')}</div></div>`;
+    html += '</div>';
+    if (ef.tips.length) html += `<ul class="btips">${ef.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (mode === 'opt') {
+      const cost = R.buildCost(bid, p);
+      const keys = Object.keys(cost);
+      html += `<div class="breq"><div class="brow"><label>Costo</label><div class="rchips">${keys.length ? keys.map(k => { const have = Math.floor(p.res[k] || 0), miss = cost[k] - have; return `<span class="costchip ${miss > 0 ? 'miss' : ''}">${resIcon(k)}<b>${cost[k]}</b><small>${esc(D.RES_NAME[k])} · ${miss > 0 ? `mancano ${miss}` : `hai ${have}`}</small></span>`; }).join('') : '<span class="costchip"><b>Gratis</b><small>effetto di una carta</small></span>'}</div></div>`;
+      if (p.halfBuild && keys.length) html += `<p class="bnote good">Prezzo già dimezzato da una carta.</p>`;
+      const where = b.gasOnly ? 'Solo sui giganti gassosi' : b.on ? 'Solo su ' + b.on.map(x => D.TERR[x].n.toLowerCase()).join(' o ') : o.ptype === 'gas' ? 'Struttura fluttuante' : b.fl ? 'Qualsiasi terreno edificabile (anche fluttuante sui giganti gassosi)' : 'Qualsiasi terreno edificabile';
+      html += `<div class="brow"><label>Terreno</label><span>${esc(where)}</span></div>`;
+      if (!tech) html += `<div class="brow"><label>Ricerca</label><span class="okc">${IC('check')} Nessuna: edificio di base</span></div>`;
+      else if (unlocked) html += `<div class="brow"><label>Ricerca</label><span class="okc">${IC('check')} «${esc(D.TECHS[tech].n)}» completata</span></div>`;
+      else {
+        const tc = D.TECHS[tech], miss = tc.req.filter(r => !(p.techs || []).includes(r));
+        html += `<div class="brow"><label>Ricerca</label><span class="noc">Serve «${esc(tc.n)}»: ${tc.cost} scienza (hai ${Math.floor(p.res.sci || 0)})${miss.length ? `, che a sua volta richiede ${miss.map(r => '«' + esc(D.TECHS[r].n) + '»').join(' e ')}` : ''}</span></div>`;
+      }
+      html += '</div>';
+      let label, reason = '', dis = true, action = 'build';
+      const missing = keys.filter(k => (p.res[k] || 0) < cost[k]);
+      if (!unlocked) { label = 'Vai alla ricerca'; action = 'research'; dis = false; reason = 'Sblocca prima la tecnologia.'; }
+      else if (!myTurn()) { label = 'Costruisci'; reason = 'Non è il tuo turno.'; }
+      else if (ctx.ordLeft <= 0) { label = 'Prossimo turno'; reason = 'Hai già usato tutti gli ordini di questa colonia per questo turno.'; }
+      else if (ctx.st.queue >= D.MAX_QUEUE) { label = 'Coda piena'; reason = `La coda accetta al massimo ${D.MAX_QUEUE} edifici.`; }
+      else if (missing.length) { label = 'Costruisci'; reason = 'Risorse insufficienti: ' + missing.map(k => `mancano ${cost[k] - Math.floor(p.res[k] || 0)} ${D.RES_NAME[k].toLowerCase()}`).join(', ') + '.'; }
+      else {
+        dis = false;
+        const queued = ctx.st.queue >= ctx.st.slots;
+        label = queued ? 'Metti in coda' : 'Costruisci';
+        reason = queued ? 'I cantieri sono occupati: partirà appena se ne libera uno.' : `Sarà pronto ${time === 1 ? 'al tuo prossimo turno' : `fra ${time} turni`}.`;
+      }
+      html += `<footer><button class="${action === 'build' && !dis ? 'primary' : ''}" data-s="${action}" data-b="${bid}" ${dis ? 'disabled' : ''}>${action === 'research' ? IC('research') : IC('build')}<span>${label}</span></button><small class="${dis ? 'noc' : ''}">${esc(reason)}</small></footer>`;
+    }
+    return html + '</article>';
+  }
+
+  function terrCard(t, o, opts) {
+    const terr = D.TERR[t.t], p = me();
+    const boosted = Object.keys(D.BUILD).filter(b => D.BUILD[b].bonus === t.t && D.canBuildOn(b, t.t, o.ptype));
+    const only = Object.keys(D.BUILD).filter(b => D.BUILD[b].on && D.BUILD[b].on.includes(t.t));
+    const unl = opts.filter(b => D.isUnlocked(b, p.techs || []));
+    const can = opts.length > 0;
+    let html = `<section class="tcard"><header><img src="${terrURL(t.t, o.ptype)}" alt=""><div><p class="tk">Zona selezionata</p><h2>${esc(terr.n)}</h2><span class="bbadge ${can ? 'good' : 'bad'}">${can ? IC('check') + (terr.build ? 'Edificabile' : 'Solo edifici speciali') : IC('x') + 'Non edificabile'}</span></div></header>
+      <p class="bd">${esc(TERR_D[t.t] || '')}</p><div class="tfacts">`;
+    if (boosted.length) html += `<div><label>Bonus</label><span>${boosted.map(b => `<b>${esc(D.BUILD[b].n)}</b>`).join(', ')}: produzione di ${esc(D.RES_NAME[terr.bonus].toLowerCase())} ×2</span></div>`;
+    else html += `<div><label>Bonus</label><span>Nessuno</span></div>`;
+    if (only.length) html += `<div><label>Solo qui</label><span>${only.map(b => `<b>${esc(D.BUILD[b].n)}</b>`).join(', ')}</span></div>`;
+    html += `<div><label>Costruibili</label><span>${can ? `${opts.length} edific${opts.length === 1 ? 'io' : 'i'} possibil${opts.length === 1 ? 'e' : 'i'}, ${unl.length} già sbloccat${unl.length === 1 ? 'o' : 'i'}` : 'Niente: scegli un\'altra zona'}</span></div>`;
+    return html + '</div></section>';
+  }
+
+  function renderSurfPanel() {
+    const el = $('#surfPanel');
+    const h = V.hexes[ui.surf], o = h.obj;
+    const t = ui.surfTile !== null ? o.tiles[ui.surfTile] : null;
+    const col = myFac().color, st = R.colonyStats(o, myFac()), ordLeft = surfOrders(o, st);
+    const queueHTML = () => {
+      const q = buildQueueC(o);
+      if (!q.length) return `<p class="hint big">Nessun edificio in costruzione. Clicca una zona libera per dare un ordine.</p>`;
+      return q.map((x, i) => {
+        const on = i < st.slots, pct = on ? Math.round((x.c.tot - x.c.left) / x.c.tot * 100) : 0;
+        return `<div class="qrow ${on ? '' : 'wait'}"><img src="${G.buildingURL(x.c.b, col)}" alt=""><div><b>${esc(D.BUILD[x.c.b].n)}</b><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span><small>${on ? (x.c.left === 1 ? 'Pronto al tuo prossimo turno' : `Mancano ${x.c.left} turni su ${x.c.tot}`) : 'In coda: aspetta un cantiere libero'}</small></div></div>`;
+      }).join('');
+    };
+    let html = '';
+    if (!t) {
+      const groups = {};
+      o.tiles.forEach(x => { if (x.b) (groups[x.b] = groups[x.b] || []).push(x); });
+      const rows = Object.keys(groups).map(bid => {
+        const tot = {};
+        for (const x of groups[bid]) { const ef = bEffects(bid, x.t, o); for (const e of [...ef.prod, ...ef.use]) tot[e.k] = (tot[e.k] || 0) + e.v; }
+        const b = D.BUILD[bid], extra = [];
+        if (b.store) extra.push(`+${b.store * groups[bid].length} capacità`);
+        if (b.def) extra.push(`+${Math.round(b.def * groups[bid].length * D.mod(myFac(), 'def'))} difesa`);
+        return `<div class="prow"><img src="${G.buildingURL(bid, col)}" alt=""><div><b>${esc(b.n)} <span class="cnt">×${groups[bid].length}</span></b><div class="rchips sm">${Object.keys(tot).filter(k => Math.round(tot[k] * 10)).map(k => rchipH(k, tot[k])).join('')}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}</div></div></div>`;
+      }).join('');
+      const terrs = {};
+      o.tiles.forEach(x => { if (x.rev) { const r = terrs[x.t] = terrs[x.t] || { n: 0, free: 0 }; r.n++; if (!x.b && !x.c && Object.keys(D.BUILD).some(b => D.canBuildOn(b, x.t, o.ptype))) r.free++; } });
+      const unexp = o.tiles.filter(x => !x.rev).length;
+      html = `<h2 class="ptitle">Panoramica della colonia</h2>
+        <p class="lead">Clicca una zona sulla mappa: vedrai che terreno è, quali edifici ci puoi costruire, cosa producono e cosa costano. Le zone con il <b>?</b> si esplorano con una spedizione (3 energia).</p>
+        <h3>${IC('build')} Cantieri <span class="h3n">${Math.min(st.queue, st.slots)}/${st.slots} attivi · ${ordLeft} ordin${ordLeft === 1 ? 'e' : 'i'} rimast${ordLeft === 1 ? 'o' : 'i'} in questo turno</span></h3>${queueHTML()}
+        <h3>${IC('zones')} Da dove arriva la produzione</h3>${rows}<div class="prow col"><span class="ri" style="color:#8fe07a">${IC('food')}</span><div><b>Coloni</b><div class="rchips sm">${rchipH('food', -1, 'Cibo')}</div></div></div>
+        <h3>${IC('planet')} Terreni scoperti</h3><div class="tlist">${Object.keys(terrs).map(k => {
+          const boost = Object.keys(D.BUILD).filter(b => D.BUILD[b].bonus === k || (D.BUILD[b].on && D.BUILD[b].on.includes(k))).map(b => D.BUILD[b].n);
+          return `<div class="trow"><img src="${terrURL(k, o.ptype)}" alt=""><div><b>${esc(D.TERR[k].n)} <span class="cnt">${terrs[k].n} zon${terrs[k].n === 1 ? 'a' : 'e'}, ${terrs[k].free} liber${terrs[k].free === 1 ? 'a' : 'e'}</span></b><small>${boost.length ? 'Ideale per: ' + esc(boost.join(', ')) : esc(TERR_D[k] || '')}</small></div></div>`;
+        }).join('')}${unexp ? `<div class="trow"><span class="qm">?</span><div><b>Inesplorate <span class="cnt">${unexp} zone</span></b><small>Manda una spedizione per scoprire il terreno.</small></div></div>` : ''}</div>`;
+    } else if (!t.rev) {
+      const near = o.tiles.some(x => x.rev && dist(x, t) === 1);
+      const used = o.col.exp === V.turn, en = Math.floor(me().res.en);
+      const reason = !near ? '' : used ? 'Questa colonia ha già inviato la spedizione di questo turno.' : en < 3 ? `Serve 3 energia, ne hai ${en}.` : !myTurn() ? 'Non è il tuo turno.' : '';
+      html = `<section class="tcard"><header><span class="qm big">?</span><div><p class="tk">Zona selezionata</p><h2>Zona inesplorata</h2><span class="bbadge ${near ? 'good' : 'bad'}">${near ? 'Raggiungibile' : 'Troppo lontana'}</span></div></header>
+        <p class="bd">${near ? 'Confina con il territorio della colonia: una squadra di rover può esplorarla. Ogni colonia può inviare una spedizione per turno.' : 'Non confina con nessuna zona esplorata: esplora prima quelle vicine.'}</p>
+        <div class="tfacts"><div><label>Costo</label><span>${resIcon('en')} 3 energia (hai ${en})</span></div><div><label>Cosa puoi trovare</label><span>Il terreno della zona. Sulle rovine aliene si possono trovare tecnologie, risorse, carte o trappole.</span></div></div></section>
+        ${near ? `<div class="bigact"><button class="primary" data-s="explore" ${reason ? 'disabled' : ''}>${IC('zones')}<span>Invia una spedizione</span></button>${reason ? `<small class="noc">${esc(reason)}</small>` : ''}</div>` : ''}`;
+    } else if (t.c) {
+      const active = buildQueueC(o).slice(0, st.slots).includes(t), pct = active ? Math.round((t.c.tot - t.c.left) / t.c.tot * 100) : 0;
+      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)}</p><div class="cprog"><label>${IC('hourglass')} ${active ? (t.c.left === 1 ? 'Pronto al tuo prossimo turno' : `In costruzione: mancano ${t.c.left} turni su ${t.c.tot}`) : `In coda: partirà quando si libera un cantiere (questa colonia ne ha ${st.slots})`}</label><span class="bar"><i style="width:${Math.max(6, pct)}%"></i></span></div>
+        ${bCard(t.c.b, t, o, 'cons')}
+        <div class="bigact"><button class="danger" data-s="demolish" ${myTurn() ? '' : 'disabled'}>${IC('x')}<span>Annulla la costruzione</span></button><small>Rimborso completo delle risorse.</small></div>`;
+    } else if (t.b) {
+      const b = D.BUILD[t.b];
+      html = `<p class="tk">Zona: ${esc(D.TERR[t.t].n)} · edificio attivo</p>${bCard(t.b, t, o, 'built')}
+        ${t.b !== 'hq' ? `<div class="bigact"><button class="danger" data-s="demolish" ${myTurn() ? '' : 'disabled'}>${IC('x')}<span>Demolisci</span></button><small>Recuperi ${Math.floor((b.cost.met || 0) / 2)} metalli e liberi la zona.</small></div>` : '<p class="hint big">Il modulo di comando non si può demolire.</p>'}`;
+    } else {
+      const techs = me().techs || [];
+      const opts = Object.keys(D.BUILD).filter(b => D.canBuildOn(b, t.t, o.ptype));
+      html = terrCard(t, o, opts);
+      html += `<div class="ordbox ${ordLeft > 0 ? '' : 'warn'}">${IC('build')}<div><b>${ordLeft > 0 ? `Puoi dare ancora ${ordLeft} ordin${ordLeft === 1 ? 'e' : 'i'} a questa colonia in questo turno` : 'Ordini esauriti per questo turno'}</b><small>Cantieri attivi ${Math.min(st.queue, st.slots)}/${st.slots}${st.queue > st.slots ? `, ${st.queue - st.slots} in coda` : ''} · coda massima ${D.MAX_QUEUE}. Ogni cantiere accetta un ordine a turno e lavora a un edificio alla volta; fabbriche e linee di assemblaggio aggiungono cantieri.</small></div></div>`;
+      if (me().freeBuilds > 0) html += `<p class="tag up">Prossimi edifici gratuiti: ${me().freeBuilds}</p>`;
+      if (me().halfBuild) html += `<p class="tag up">Prossimo edificio a metà prezzo</p>`;
+      const ctx = { st, ordLeft };
+      const score = b => (D.BUILD[b].bonus === t.t || (D.BUILD[b].on || []).includes(t.t) ? 0 : 1);
+      const best = opts.filter(b => !score(b));
+      if (best.length) html += `<div class="cat good">${IC('check')} Ideali per questa zona</div>` + best.map(b => bCard(b, t, o, 'opt', ctx)).join('');
+      const rest = opts.filter(b => score(b));
+      const ready = rest.filter(b => D.isUnlocked(b, techs)), locked = rest.filter(b => !D.isUnlocked(b, techs));
+      for (const cat of D.BUILD_CATS) {
+        const list = ready.filter(b => D.BUILD[b].cat === cat);
+        if (list.length) html += `<div class="cat">${esc(cat)}</div>` + list.map(b => bCard(b, t, o, 'opt', ctx)).join('');
+      }
+      if (locked.length) html += `<div class="cat lock">${IC('research')} Da sbloccare con la ricerca</div>` + locked.map(b => bCard(b, t, o, 'opt', ctx)).join('');
+    }
+    el.innerHTML = html;
+    el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+      const a = b.dataset.s;
+      if (a === 'explore') act('explore', { hex: ui.surf, tile: ui.surfTile });
+      if (a === 'build') act('build', { hex: ui.surf, tile: ui.surfTile, b: b.dataset.b });
+      if (a === 'demolish') act('demolish', { hex: ui.surf, tile: ui.surfTile });
+      if (a === 'research') openResearch();
+    });
+  }
+
+  // ---------- sfondo stellato per home e lobby ----------
+  function drawBg() {
+    const c = $('#bg'), x = c.getContext('2d');
+    const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = x.createRadialGradient(W * 0.7, H * 0.3, 10, W / 2, H / 2, Math.max(W, H));
+    g.addColorStop(0, '#1d1648'); g.addColorStop(0.5, '#0a0f22'); g.addColorStop(1, '#04060d');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const R = G.rng(77);
+    // nebulose colorate
+    for (const [cx, cy, r, col] of [[0.18, 0.25, 0.45, 'rgba(91,140,255,.16)'], [0.55, 0.12, 0.35, 'rgba(201,139,255,.13)'], [0.1, 0.85, 0.4, 'rgba(111,227,255,.10)'], [0.85, 0.55, 0.5, 'rgba(255,90,140,.08)']]) {
+      const ng = x.createRadialGradient(W * cx, H * cy, 0, W * cx, H * cy, Math.max(W, H) * r);
+      ng.addColorStop(0, col); ng.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = ng; x.fillRect(0, 0, W, H);
+    }
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(220,230,255,${R() * 0.75})`; const z = R() * 1.6; x.fillRect(R() * W, R() * H, z, z); }
+    for (let i = 0; i < 28; i++) {
+      const sx = R() * W, sy = R() * H, sr = 1 + R() * 2.2;
+      const sg = x.createRadialGradient(sx, sy, 0, sx, sy, sr * 6); sg.addColorStop(0, 'rgba(230,240,255,.9)'); sg.addColorStop(0.2, 'rgba(160,200,255,.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = sg; x.beginPath(); x.arc(sx, sy, sr * 6, 0, G.TAU); x.fill();
+    }
+    const s = Math.min(W, H) * 1.05;
+    const planet = G.bodySprite({ ptype: 'gas', seed: 4242, ring: true, scale: Math.ceil(s / 160 * dpr) });
+    x.globalAlpha = 0.9; x.drawImage(planet, W - s * 0.72, H - s * 0.78, s, s);
+    const m = Math.min(W, H) * 0.16, moon = G.bodySprite({ ptype: 'moonice', seed: 99, scale: Math.ceil(m / 160 * dpr) });
+    x.globalAlpha = 0.85; x.drawImage(moon, W * 0.58, H * 0.03, m, m); x.globalAlpha = 1;
+  }
+  drawBg();
+  addEventListener('resize', drawBg);
+
+  // ---------- musica ----------
+  let musicOn = true;
+  try { musicOn = localStorage.getItem('dp-music') !== '0'; } catch (e) { /* ignora */ }
+  const vol = $('#vol'); vol.value = Music.volume;
+  const syncMusic = () => {
+    $('#btnMusic').textContent = Music.playing ? 'sì' : 'no';
+    $('#btnSfx').textContent = Sfx.on ? 'sì' : 'no';
+    $('#btnAudio').classList.toggle('off', !Music.playing && !Sfx.on);
+  };
+  $('#btnAudio').onclick = e => { e.stopPropagation(); const p = $('#audioPop'); p.classList.toggle('hidden'); $('#btnAudio').setAttribute('aria-expanded', String(!p.classList.contains('hidden'))); };
+  document.addEventListener('click', e => { if (!e.target.closest('.music')) $('#audioPop').classList.add('hidden'); });
+  const sfxVol = $('#sfxVol'); sfxVol.value = Sfx.volume;
+  sfxVol.oninput = () => Sfx.setVolume(+sfxVol.value);
+  sfxVol.onchange = () => Sfx.play('hit');
+  $('#btnSfx').onclick = e => { e.stopPropagation(); Sfx.setOn(!Sfx.on); syncMusic(); if (Sfx.on) Sfx.play('coins'); };
+  $('#btnSfxTest').onclick = e => { e.stopPropagation(); ['shot', 'hit', 'boom', 'coins', 'card', 'special'].forEach((k, i) => setTimeout(() => Sfx.play(k), i * 700)); };
+  $('#btnMusic').onclick = e => {
+    e.stopPropagation();
+    musicOn = !Music.playing;
+    try { localStorage.setItem('dp-music', musicOn ? '1' : '0'); } catch (err) { /* ignora */ }
+    if (musicOn) Music.start(); else Music.stop();
+    syncMusic();
+  };
+  vol.oninput = () => { Music.setVolume(+vol.value); if (+vol.value > 0 && !Music.playing && musicOn) { Music.start(); syncMusic(); } };
+  // il browser permette l'audio solo dopo un clic: parte al primo clic se l'utente non l'ha spenta
+  document.addEventListener('pointerdown', e => { if (e.target.closest('.music')) return; if (musicOn && !Music.playing) { Music.start(); syncMusic(); } });
+  syncMusic();
+
+  if (sess && sess.code) connect(); else show('home');
+})();

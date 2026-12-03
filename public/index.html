@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dominio Profondo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%229%22 fill=%22%236fe3ff%22/%3E%3Cellipse cx=%2216%22 cy=%2216%22 rx=%2215%22 ry=%224%22 fill=%22none%22 stroke=%22%23e0b3ff%22 stroke-width=%222%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<!-- Schermata iniziale -->
+<section id="home" class="screen">
+  <div class="home-hero">
+    <div class="hero-left">
+      <p class="kicker">Gioco di strategia spaziale a turni · versione 2.5</p>
+      <h1 class="title"><span>Dominio</span><span>Profondo</span></h1>
+      <p class="tagline">Quattro agenzie spaziali si contendono una galassia sconosciuta. Esplora, colonizza, costruisci, gioca le tue carte e respingi gli alieni.</p>
+      <div class="hero-facs" id="heroFacs"></div>
+      <ul class="hero-feats">
+        <li><b>4</b><span>giocatori, ognuno dal suo browser</span></li>
+        <li><b>IA</b><span>per i posti liberi</span></li>
+        <li><b>56</b><span>carte, 25 edifici, 11 ricerche</span></li>
+        <li><b>d6</b><span>scontri con dadi e bottini</span></li>
+      </ul>
+    </div>
+    <div class="hero-panel">
+      <h2>Entra in gioco</h2>
+      <label for="name">Il tuo nome da comandante</label>
+      <input id="name" maxlength="20" placeholder="Comandante" autocomplete="nickname">
+      <button id="btnCreate" class="primary big">Crea una nuova partita</button>
+      <div class="or"><span>oppure unisciti con un codice</span></div>
+      <div class="join-row">
+        <input id="joinCode" maxlength="5" placeholder="CODICE" aria-label="Codice partita">
+        <button id="btnJoin" class="big">Unisciti</button>
+      </div>
+      <p class="hint">Chi crea la partita riceve un codice di 5 lettere da condividere. I posti liberi possono essere presi dall'intelligenza artificiale.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Lobby -->
+<section id="lobby" class="screen hidden">
+  <div class="lobby-wrap">
+    <header class="lobby-head">
+      <div>
+        <p class="kicker">Sala d'attesa</p>
+        <h2>Prepara la tua spedizione</h2>
+        <p class="sub">Scegli la fazione, aggiungi giocatori umani o IA e avvia quando siete pronti.</p>
+      </div>
+      <div class="code-box">
+        <small>Codice partita</small>
+        <span class="code" id="lobbyCode">-----</span>
+        <button id="btnCopy">Copia il link d'invito</button>
+      </div>
+    </header>
+    <div id="seats" class="seats"></div>
+    <h3 class="lobby-h3">Scegli la tua fazione</h3>
+    <div id="factionPick" class="faction-grid"></div>
+    <div class="lobby-actions">
+      <span id="lobbyNote" class="hint"></span>
+      <button id="btnAddAI" class="big">Aggiungi giocatore IA</button>
+      <button id="btnStart" class="primary big">Avvia la partita</button>
+    </div>
+  </div>
+</section>
+
+<!-- Partita -->
+<section id="game" class="screen hidden">
+  <header class="topbar">
+    <div class="brand"><span class="dot" id="myDot"></span><b id="myFaction">Fazione</b></div>
+    <div class="turninfo" id="turnInfo"></div>
+    <div class="top-actions">
+      <button id="btnFit" title="Vista di tutta la galassia">Galassia</button>
+      <button id="btnResearch">Ricerca</button>
+      <button id="btnMarket">Mercato carte</button>
+      <button id="btnSpecial">Speciali</button>
+      <span class="music"><button id="btnAudio" title="Musica ed effetti sonori" aria-expanded="false">Audio</button>
+        <div id="audioPop" class="audio-pop hidden">
+          <div class="aurow"><span>Musica</span><button id="btnMusic" class="small">sì</button><input id="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume musica"></div>
+          <div class="aurow"><span>Effetti</span><button id="btnSfx" class="small">sì</button><input id="sfxVol" type="range" min="0" max="1" step="0.05" aria-label="Volume effetti"></div>
+          <button id="btnSfxTest" class="small">Prova gli effetti</button>
+          <p class="hint">La musica cambia durante gli scontri. Gli effetti suonano per dadi, colpi, esplosioni, bottini, carte e inizio turno.</p>
+        </div></span>
+      <button id="btnEvents" title="Rivedi gli ultimi combattimenti e bottini">Rapporti</button>
+      <button id="btnRules">Regole</button>
+      <button id="btnEnd" class="primary">Fine turno</button>
+    </div>
+  </header>
+  <section class="hud">
+    <div class="hud-box hud-res"><h4>Risorse <small>quantità e variazione a turno</small></h4><div class="res" id="resBar"></div></div>
+    <div class="hud-box hud-act"><h4 id="actTitle">Cosa puoi fare</h4><div id="actBox"></div></div>
+    <div class="hud-box hud-hand"><h4>Le tue carte <small id="deckInfo"></small></h4><div class="hand" id="hand"></div></div>
+  </section>
+  <div class="main">
+    <div class="mapwrap">
+      <canvas id="map"></canvas>
+      <div id="scores" class="scores"></div>
+      <div class="zoom">
+        <button id="zIn" aria-label="Avvicina">+</button>
+        <button id="zOut" aria-label="Allontana">−</button>
+      </div>
+      <div id="log" class="log"></div>
+      <div id="waitBanner" class="wait hidden"></div>
+      <div id="report" class="report hidden" role="status"><b>Rapporto di inizio turno</b><ul id="reportList"></ul><button id="reportOk" class="small">Ok</button></div>
+    </div>
+    <aside id="panel" class="panel"></aside>
+  </div>
+</section>
+
+<!-- Superficie del pianeta -->
+<section id="surface" class="overlay hidden">
+  <div class="surf-wrap">
+    <div class="surf-left">
+      <header class="surf-head">
+        <div>
+          <h2 id="surfTitle">Pianeta</h2>
+          <p class="sub" id="surfSub"></p>
+        </div>
+        <button id="surfClose">Torna allo spazio</button>
+      </header>
+      <div class="surf-stats" id="surfStats"></div>
+      <div class="surf-canvas"><canvas id="surfCanvas"></canvas></div>
+    </div>
+    <aside class="surf-panel" id="surfPanel"></aside>
+  </div>
+</section>
+
+<!-- Mercato -->
+<section id="market" class="overlay hidden">
+  <div class="modal">
+    <header class="modal-head">
+      <h2>Mercato delle carte</h2>
+      <button data-close="market">Chiudi</button>
+    </header>
+    <p class="sub">Spendi scienza per aggiungere nuove carte al tuo mazzo (per sbloccare edifici usa invece «Ricerca»). Le carte comprate finiscono negli scarti e torneranno in mano dopo il prossimo rimescolamento.</p>
+    <div id="marketCards" class="market-cards"></div>
+    <div class="modal-foot"><button id="btnRefresh">Nuove proposte (3 scienza)</button></div>
+  </div>
+</section>
+
+<!-- Ricerca -->
+<section id="research" class="overlay hidden">
+  <div class="modal wide">
+    <header class="modal-head">
+      <h2>Albero delle ricerche</h2>
+      <button data-close="research">Chiudi</button>
+    </header>
+    <p class="sub">All'inizio puoi costruire solo gli edifici di base. Spendi scienza per sbloccare quelli più avanzati: ogni livello richiede le ricerche del livello prima. La scienza arriva dai laboratori, dai relitti e da alcune carte.</p>
+    <p class="base" id="baseList"></p>
+    <div id="techTree" class="tree"></div>
+  </div>
+</section>
+
+<!-- Carte speciali -->
+<section id="special" class="overlay hidden">
+  <div class="modal wide">
+    <header class="modal-head">
+      <h2>Carte speciali</h2>
+      <button data-close="special">Chiudi</button>
+    </header>
+    <p class="sub">Carte rare che non si pescano: si equipaggiano e restano attive. I <b>moduli</b> si installano su una nave (per sempre, 1 slot, 2 sugli incrociatori), i <b>protocolli</b> su una colonia (1 slot), le <b>dottrine</b> valgono per tutto l'impero (2 slot). Si trovano nei relitti, nelle rovine aliene, nei nidi distrutti o nel laboratorio prototipi.</p>
+    <div class="proto" id="protoBox"></div>
+    <h3>Da equipaggiare</h3>
+    <div id="spInv" class="sp-grid"></div>
+    <h3>Dottrine attive</h3>
+    <div id="spDoc" class="sp-grid"></div>
+    <h3>Su navi e colonie</h3>
+    <div id="spEq" class="rows"></div>
+  </div>
+</section>
+
+<!-- Regole -->
+<section id="rules" class="overlay hidden">
+  <div class="modal rules">
+    <header class="modal-head">
+      <h2>Come si gioca</h2>
+      <span><button id="btnTut">Mostra i primi passi</button> <button data-close="rules">Chiudi</button></span>
+    </header>
+    <div class="rules-body">
+      <p><b>Estrazione mineraria.</b> Ogni campo di asteroidi ha una riserva di metalli e terre rare (più grande se il campo è denso). Porta una nave sul campo e premi «Avvia l'estrazione»: per quel turno la nave è impegnata (barra arancione «Estrazione» sulla mappa) e all'inizio di ogni tuo turno consegna il carico, continuando da sola finché il campo non si esaurisce o non le dai un altro ordine. Un cargo minerario rende 4 + 2 per densità metalli e 1 terra rara a turno, le altre navi 2 + densità metalli. Quando la riserva finisce il campo scompare.</p>
+      <p><b>Squadre e spazioporto.</b> Più navi nello stesso settore possono formare una <b>squadra</b> (pannello della nave). Sulla mappa la squadra diventa un unico segnalino esagonale con il numero di navi, la barra dello scafo totale e i passi rimasti. Selezionandola si muove tutta insieme, alla velocità della più lenta, e segue la stessa rotta. In attacco spara <b>ogni nave armata</b> della squadra, ognuna con il proprio dado contro la difesa del bersaglio; i danni si sommano e il pannello del combattimento mostra un tiro per ogni nave. Il bersaglio, se sopravvive, risponde al fuoco una volta sola, contro la nave più robusta della squadra. Se vuoi, puoi ancora attaccare con una sola nave («Attacca solo con la nave selezionata»). Una nave ferma su una tua colonia con Spazioporto può essere <b>riparata</b> (1 credito e 1 metallo per punto di scafo) e <b>potenziata</b>: Sensori (Radioastronomia), Corazza rinforzata (Industria pesante), Cannoni migliorati (Metallurgia delle terre rare), Propulsori ionici (Automazione), Scudi deflettori (Campi di forza), Testate a fusione (Fusione nucleare). Sulla mappa, sopra ogni tua colonia, un'etichetta gialla mostra l'edificio in costruzione e i turni che mancano.</p>
+      <p><b>Combattimenti e bottini.</b> Ogni scontro si risolve con due dadi da 6: l'attaccante somma il proprio attacco (base più i bonus dei moduli speciali, per esempio il Cannone a rotaia) al suo dado, il difensore somma la propria difesa (esploratore e cargo 1, incrociatore 2, Sciame 1, Predoni 2, Colosso 3, nidi e nativi 2, colonie 1 più un terzo delle loro difese) al suo dado. Danni = attacco − difesa + 3, minimo 1. Un 6 dell'attaccante è un <b>colpo critico</b> (+2 danni); un 6 del difensore è una <b>manovra evasiva</b> (danni dimezzati). Poi arriva l'eventuale contrattacco. Tutto si vede in un pannello animato a fasi; con «Salta animazione» (o la barra spaziatrice) vai subito all'esito. Anche recuperi di relitti, rovine aliene e carte speciali ottenute aprono un pannello con il bottino. Il pulsante «Rapporti» ti fa rivedere gli ultimi 15.</p>
+      <p><b>Obiettivo.</b> Chi raggiunge <b>180 punti dominio</b> vince, ma il round si chiude sempre: tutti giocano lo stesso numero di turni e, se più giocatori superano la soglia, vince chi ha il punteggio più alto (oppure chi ne ha di più al turno 120). Per compensare chi gioca dopo, ogni posto al tavolo parte con 4 crediti in più del precedente. Ogni colonia vale 5 punti, ogni edificio 1, ogni relitto recuperato 2, ogni nemico distrutto 2, ogni 10 scienza spesa in tecnologie 1.</p>
+      <p><b>Turni.</b> I giocatori giocano a rotazione. All'inizio del tuo turno incassi la produzione delle colonie, peschi fino al limite di mano e ricevi i Punti Comando (PC) per giocare le carte. Le costruzioni avanzano e le navi in rotta proseguono da sole; un rapporto ti riassume cosa è successo. Dopo l'ultimo giocatore si muovono gli alieni.</p>
+      <p><b>Navi.</b> Clicca una tua nave, poi un esagono evidenziato per muoverla. Per una destinazione lontana clicca l'esagono e premi «Invia qui la nave» (oppure tasto destro sull'esagono): la nave segue la rotta da sola per più turni, con il percorso e i turni di arrivo disegnati sulla mappa. «Prossima nave» (tasto N) seleziona le navi che possono ancora muovere. Le nebulose costano doppio, le stelle e i nidi sono invalicabili. Gli esploratori recuperano relitti, le navi colonia fondano colonie, gli incrociatori combattono, i cargo minerari estraggono dagli asteroidi.</p>
+      <p><b>Colonie.</b> Seleziona la nave colonia: i mondi dove puoi fondare una colonia si illuminano con un cerchio verde e il pannello elenca i più vicini. Portala sopra uno di essi (può servire più di un turno) e premi «Fonda colonia». Se ci sono nativi ostili devi prima sconfiggerli o pacificarli con una carta. Apri la superficie per esplorare le zone intorno all'atterraggio (una spedizione per colonia per turno, 3 energia) e costruire. Ogni edificio richiede da 1 a 4 turni. Ogni colonia ha 1 cantiere (fino a 4 con fabbriche, linee di assemblaggio e protocolli): ogni cantiere accetta <b>un nuovo ordine a turno</b> e lavora a un edificio alla volta; gli ordini in più aspettano in coda (massimo 5). Il riquadro «Cosa puoi ancora fare» in alto mostra Punti Comando, navi che possono ancora muoversi (i puntini sotto ogni nave sono i passi rimasti), ordini di costruzione e spedizioni rimaste. Annullare una costruzione rimborsa tutto.</p>
+      <p><b>Edifici.</b> Energia, estrazione, cibo, stoccaggio, stabilimenti, fabbriche, ricerca, riceventi e difesa. Ogni pianeta ha terreni diversi: le montagne raddoppiano le miniere, i ghiacciai l'acqua, il terreno fertile il cibo, i cristalli le terre rare, le sorgenti termiche le centrali geotermiche e le rovine aliene i laboratori. Oceani e colate laviche accettano solo edifici speciali (dissalazione e geotermia), i vortici di tempesta nulla. Sui giganti gassosi si costruiscono solo strutture fluttuanti. La resa di miniere, estrattori, serre e raffinerie dipende anche dalla ricchezza del sottosuolo del pianeta (da ×0,5 a ×2).</p>
+      <p><b>Audio.</b> Il pulsante «Audio» in alto apre i comandi di musica ed effetti sonori, ognuno con il suo volume e il suo interruttore. La musica ambient lascia il posto a un tema di battaglia durante ogni scontro. Gli effetti accompagnano dadi, colpi, critici, schivate, esplosioni, vittorie e sconfitte, il bottino (monete per le risorse, un fruscio per le carte, un arpeggio per le carte speciali) e l'inizio del tuo turno. Tutti i suoni sono generati dal browser: nessun file da scaricare.</p>
+      <p><b>Schermata della superficie.</b> In alto trovi integrità, difesa, cantieri e ordini rimasti, spedizione e stoccaggio, più la produzione netta della colonia per ogni risorsa (produzione, consumi e scorte). Cliccando una zona, il pannello a destra mostra il terreno con i suoi bonus e, per ogni edificio possibile, la scheda completa: cosa produrrebbe proprio lì (con il perché dei numeri: terreno, sottosuolo, fazione), cosa consuma, gli effetti speciali, il costo confrontato con le tue risorse, il tempo di costruzione, la ricerca richiesta e il motivo per cui il pulsante è bloccato. Gli edifici ideali per quella zona compaiono per primi.</p>
+      <p><b>Ricerca.</b> All'inizio puoi costruire solo gli edifici di base (campo solare, miniera, estrattore di ghiaccio, serra, magazzino, abitazioni, laboratorio, torretta). Gli altri si sbloccano con la scienza dal pulsante «Ricerca», livello dopo livello, fino a scudi planetari e fusione nucleare.</p>
+      <p><b>Risorse.</b> Crediti e scienza non hanno limite; metalli, energia, cibo, acqua e terre rare sono limitati dallo stoccaggio. Se l'energia va sotto zero c'è un blackout e la produzione si dimezza.</p>
+      <p><b>Carte.</b> Ogni fazione parte con un mazzo base e due carte esclusive. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocare la carta. Con la scienza puoi anche comprare nuove carte dal pulsante «Carte».</p>
+      <p><b>Carte speciali.</b> Oltre al mazzo ci sono 26 carte speciali (comuni, rare e leggendarie) che si equipaggiano dal pulsante «Speciali»: moduli per le navi, protocolli per le colonie e dottrine per tutto l'impero. Si ottengono dai relitti, dalle rovine aliene, distruggendo i nidi o dal laboratorio prototipi (8 terre rare e 15 scienza).</p>
+      <p><b>Alieni.</b> Sciami Xilid, Colossi Vorr e Predoni Umbrali escono dai nidi e attaccano navi e colonie. Distruggere un nido dà scienza e punti.</p>
+      <p><b>Conquista.</b> Un incrociatore che porta a zero l'integrità di una colonia nemica la conquista con tutti i suoi edifici.</p>
+    </div>
+  </div>
+</section>
+
+<section id="evt" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal evm" id="evtBox"></div>
+</section>
+
+<section id="over" class="overlay hidden">
+  <div class="modal">
+    <h2 id="overTitle">Fine partita</h2>
+    <div id="overBody"></div>
+    <div class="modal-foot"><button data-close="over">Guarda la mappa</button> <button id="btnNew" class="primary">Nuova partita</button></div>
+  </div>
+</section>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="/shared/data.js"></script>
+<script src="/shared/rules.js"></script>
+<script src="/music.js"></script>
+<script src="/sfx.js"></script>
+<script src="/draw.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

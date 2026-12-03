@@ -1,0 +1,12 @@
+services:
+  dominio-profondo:
+    build: .
+    image: dominio-profondo:latest
+    container_name: dominio-profondo
+    ports:
+      - "8080:8080"
+    volumes:
+      - partite:/data
+    restart: unless-stopped
+volumes:
+  partite:

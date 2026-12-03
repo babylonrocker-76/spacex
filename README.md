@@ -1,0 +1,47 @@
+# Dominio Profondo
+
+Gioco multigiocatore (fino a 4 giocatori, ognuno nel proprio browser) di esplorazione e conquista dello spazio profondo, basato su carte. Quattro fazioni: SpaceX, NASA, Agenzia Spaziale Russa, Agenzia Spaziale Cinese.
+
+Versione 2.5. Tra le funzioni: mappa a esagoni generata a ogni partita, colonie con superficie esplorabile e schede dettagliate degli edifici, albero delle ricerche, mazzo di carte e carte speciali, combattimenti con dadi e pannello animato, squadre di navi che si muovono e attaccano insieme, estrazione mineraria, spazioporti con riparazioni e potenziamenti, alieni e nativi, intelligenza artificiale per i posti liberi, musica ed effetti sonori generati nel browser.
+
+## Avvio con Docker
+
+```bash
+docker compose up -d --build
+```
+
+Poi apri `http://<indirizzo-del-server>:8080` nel browser. Le partite vengono salvate nel volume `partite` e sopravvivono al riavvio del container.
+
+Senza compose:
+
+```bash
+docker build -t dominio-profondo .
+docker run -d -p 8080:8080 -v dominio-dati:/data --name dominio-profondo dominio-profondo
+```
+
+Per giocare fuori dalla rete di casa serve esporre la porta 8080 (o mettere il container dietro un reverse proxy). Il server usa Server-Sent Events: se usi nginx, disattiva il buffering su `/api/stream`.
+
+## Avvio senza Docker
+
+Serve Node 18 o superiore, nessuna dipendenza da installare:
+
+```bash
+node server/server.js        # porta 8080, oppure PORT=3000 node server/server.js
+```
+
+## Come si gioca in più persone
+
+1. Un giocatore clicca **Crea una partita** e ottiene un codice di 5 lettere.
+2. Gli altri aprono lo stesso indirizzo, inseriscono il codice e cliccano **Unisciti** (oppure usano il link copiato con **Copia link**).
+3. Ognuno sceglie la propria fazione; l'host può riempire i posti liberi con l'intelligenza artificiale.
+4. L'host avvia la partita. I turni sono a rotazione; se qualcuno si disconnette, l'host può saltare il suo turno.
+
+Le regole complete sono nel pulsante **Regole** dentro il gioco.
+
+## Struttura
+
+- `server/server.js` server HTTP senza dipendenze: file statici, lobby, azioni, aggiornamenti in tempo reale, salvataggio su disco.
+- `server/engine.js` motore di gioco: mappa, movimento, combattimento, colonie, carte, IA delle fazioni, alieni.
+- `shared/data.js` dati di gioco: fazioni, pianeti, terreni, edifici, navi, alieni, carte (modificabili per il bilanciamento).
+- `shared/rules.js` regole condivise tra server e browser (produzione delle colonie, costi).
+- `public/` interfaccia: mappa a esagoni su canvas, pannello dettagli, superficie dei pianeti, mano di carte.

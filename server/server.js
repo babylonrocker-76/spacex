@@ -1,0 +1,188 @@
+// Server HTTP senza dipendenze: file statici, lobby, azioni di gioco, aggiornamenti in tempo reale (Server-Sent Events).
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const E = require('./engine.js');
+const { D } = E;
+
+const PORT = +process.env.PORT || 8080;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const ROOT = path.join(__dirname, '..');
+const games = new Map(); // code -> game
+const streams = new Map(); // code -> Set<{res, token}>
+
+// ---------- persistenza ----------
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) { /* ignora */ }
+const SAVE = path.join(DATA_DIR, 'games.json');
+try {
+  const saved = JSON.parse(fs.readFileSync(SAVE, 'utf8'));
+  for (const g of saved) { g.seats.forEach(s => (s.online = false)); games.set(g.code, g); }
+  console.log(`Caricate ${games.size} partite salvate.`);
+} catch (e) { /* nessun salvataggio */ }
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const week = 7 * 24 * 3600 * 1000;
+    for (const [c, g] of games) if (Date.now() - g.touched > week) games.delete(c);
+    fs.writeFile(SAVE + '.tmp', JSON.stringify([...games.values()]), err => {
+      if (!err) fs.rename(SAVE + '.tmp', SAVE, () => {});
+    });
+  }, 1500);
+}
+
+// ---------- utilità ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+function send(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let b = '';
+    req.on('data', c => { b += c; if (b.length > 1e5) { reject(new Error('troppo grande')); req.destroy(); } });
+    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { reject(e); } });
+  });
+}
+const newCode = () => { let c; do { c = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join(''); } while (games.has(c)); return c; };
+const newToken = () => crypto.randomBytes(16).toString('hex');
+const cleanName = n => String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || 'Comandante';
+function seatOf(g, token) { return g.seats.findIndex(s => s.token === token); }
+
+function broadcast(g) {
+  g.ver++;
+  g.touched = Date.now();
+  const set = streams.get(g.code);
+  if (set) for (const c of set) {
+    const s = seatOf(g, c.token);
+    c.res.write(`data: ${JSON.stringify(E.viewFor(g, s))}\n\n`);
+  }
+  scheduleSave();
+}
+
+function setOnline(g) {
+  const set = streams.get(g.code) || new Set();
+  g.seats.forEach(s => { s.online = s.ai || [...set].some(c => c.token === s.token); });
+}
+
+// ---------- API ----------
+async function api(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/stream') {
+    const g = games.get((url.searchParams.get('code') || '').toUpperCase());
+    const token = url.searchParams.get('token') || '';
+    if (!g || seatOf(g, token) < 0) return send(res, 404, { error: 'Partita non trovata.' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    const client = { res, token };
+    if (!streams.has(g.code)) streams.set(g.code, new Set());
+    streams.get(g.code).add(client);
+    setOnline(g);
+    broadcast(g);
+    const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+    req.on('close', () => {
+      clearInterval(ping);
+      streams.get(g.code)?.delete(client);
+      setOnline(g);
+      broadcast(g);
+    });
+    return;
+  }
+  if (req.method !== 'POST') return send(res, 405, { error: 'Metodo non permesso.' });
+  let body;
+  try { body = await readBody(req); } catch (e) { return send(res, 400, { error: 'Richiesta non valida.' }); }
+
+  if (url.pathname === '/api/create') {
+    const code = newCode();
+    const g = E.newGame(code);
+    const token = newToken();
+    g.seats.push({ name: cleanName(body.name), fid: 0, ai: false, token, host: true });
+    games.set(code, g);
+    scheduleSave();
+    return send(res, 200, { code, token });
+  }
+  const g = games.get(String(body.code || '').toUpperCase());
+  if (!g) return send(res, 404, { error: 'Partita non trovata. Controlla il codice.' });
+
+  if (url.pathname === '/api/join') {
+    if (body.token && seatOf(g, body.token) >= 0) return send(res, 200, { code: g.code, token: body.token });
+    if (g.phase !== 'lobby') return send(res, 400, { error: 'La partita è già iniziata.' });
+    if (g.seats.length >= 4) return send(res, 400, { error: 'La partita è piena (4 giocatori).' });
+    const used = g.seats.map(s => s.fid);
+    const fid = [0, 1, 2, 3].find(f => !used.includes(f));
+    const token = newToken();
+    g.seats.push({ name: cleanName(body.name), fid, ai: false, token });
+    broadcast(g);
+    return send(res, 200, { code: g.code, token });
+  }
+
+  const s = seatOf(g, body.token);
+  if (s < 0) return send(res, 403, { error: 'Non fai parte di questa partita.' });
+  const isHost = !!g.seats[s].host;
+
+  if (url.pathname === '/api/lobby') {
+    if (g.phase !== 'lobby') return send(res, 400, { error: 'La partita è già iniziata.' });
+    const a = body.action;
+    if (a === 'faction') {
+      const fid = +body.fid;
+      if (!(fid >= 0 && fid < 4)) return send(res, 400, { error: 'Fazione non valida.' });
+      const target = body.seat !== undefined && isHost ? +body.seat : s;
+      if (!g.seats[target] || (target !== s && !g.seats[target].ai)) return send(res, 400, { error: 'Posto non valido.' });
+      const other = g.seats.findIndex((x, i) => i !== target && x.fid === fid);
+      if (other >= 0) g.seats[other].fid = g.seats[target].fid; // scambio
+      g.seats[target].fid = fid;
+    } else if (a === 'addAI') {
+      if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può aggiungere l\'IA.' });
+      if (g.seats.length >= 4) return send(res, 400, { error: 'Posti esauriti.' });
+      const used = g.seats.map(x => x.fid);
+      const fid = [0, 1, 2, 3].find(f => !used.includes(f));
+      g.seats.push({ name: 'IA ' + D.FACTIONS[fid].name, fid, ai: true, token: newToken() });
+    } else if (a === 'remove') {
+      const t = +body.seat;
+      if (!isHost || !g.seats[t] || g.seats[t].host) return send(res, 403, { error: 'Non puoi rimuovere questo posto.' });
+      g.seats.splice(t, 1);
+    } else if (a === 'start') {
+      if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può avviarla.' });
+      E.startGame(g);
+    } else return send(res, 400, { error: 'Azione sconosciuta.' });
+    broadcast(g);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/act') {
+    let err;
+    try {
+      if (body.type === 'forceEnd') {
+        if (!isHost) err = 'Solo l\'host può saltare il turno di un giocatore assente.';
+        else if (g.seats[g.cur].online) err = 'Il giocatore di turno è collegato.';
+        else { E.log(g, `${g.seats[g.cur].name} è assente: turno saltato dall'host.`); E.endTurn(g); }
+      } else err = E.act(g, s, body);
+    } catch (e) {
+      console.error(e);
+      err = 'Errore interno: ' + e.message;
+    }
+    if (err) return send(res, 400, { error: err });
+    broadcast(g);
+    return send(res, 200, { ok: true });
+  }
+  return send(res, 404, { error: 'Non trovato.' });
+}
+
+function serveStatic(req, res, url) {
+  const p = url.pathname.startsWith('/shared/') ? url.pathname : '/public' + (url.pathname === '/' ? '/index.html' : url.pathname);
+  const file = path.normalize(path.join(ROOT, p));
+  if (!file.startsWith(ROOT + path.sep) || !(file.includes(path.sep + 'public' + path.sep) || file.includes(path.sep + 'shared' + path.sep))) {
+    res.writeHead(404); return res.end('Non trovato');
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Non trovato'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  });
+}
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  if (url.pathname.startsWith('/api/')) return api(req, res, url).catch(e => { console.error(e); send(res, 500, { error: 'Errore interno.' }); });
+  serveStatic(req, res, url);
+}).listen(PORT, () => console.log(`Dominio Profondo in ascolto su http://0.0.0.0:${PORT}`));
