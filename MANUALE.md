@@ -56,6 +56,10 @@ Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy
 
 ## 2. Creare e unirsi a una partita
 
+![Schermata iniziale](docs/screenshots/01-schermata-iniziale.jpg)
+
+![Sala d'attesa](docs/screenshots/02-sala-attesa.jpg)
+
 1. Nella schermata iniziale scrivi il tuo nome e premi **Crea una partita**. Ottieni un codice di 5 lettere.
 2. Gli altri giocatori aprono lo stesso indirizzo, inseriscono il codice e premono **Unisciti**, oppure usano il link copiato con **Copia link**.
 3. Nella sala d'attesa ci sono quattro posti al tavolo. Ognuno sceglie la propria fazione dalle schede grandi: ogni scheda mostra la nave tipica, i punti di forza, i punti deboli e le due carte esclusive.
@@ -100,6 +104,8 @@ Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del pr
 
 ## 4. Lo schermo di gioco
 
+![Schermo di gioco](docs/screenshots/04-mappa-e-colonia.jpg)
+
 - **Barra in alto:** risorse con produzione netta per turno, turno corrente, punteggi, e i pulsanti **Ricerca**, **Carte**, **Speciali**, **Rapporti**, **Audio**, **Regole** e **Fine turno**.
 - **Mano di carte:** in alto, accanto alle risorse. Ogni carta mostra il costo in Punti Comando (PC).
 - **Riquadro «Cosa puoi ancora fare»:** Punti Comando rimasti, navi che possono ancora muovere, ordini di costruzione e spedizioni ancora disponibili.
@@ -108,6 +114,8 @@ Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del pr
 - **Pannello del combattimento e del bottino:** si apre a ogni scontro, recupero o carta speciale ottenuta.
 
 ## 5. Il turno
+
+![Rapporto di inizio turno](docs/screenshots/03-rapporto-inizio-turno.jpg)
 
 I giocatori giocano a rotazione. All'inizio del tuo turno:
 
@@ -175,6 +183,8 @@ I costi reali dipendono dalla fazione e calano del 10% per ogni Fabbrica che pos
 
 ## 9. Squadre
 
+![Squadra di navi](docs/screenshots/06-squadra-di-navi.jpg)
+
 Più navi tue nello stesso settore possono formare una **squadra** dal pannello della nave.
 
 - **Sulla mappa** la squadra è un unico segnalino a scudo esagonale con le navi in formazione a V, il numero di navi, l'etichetta «SQUADRA n», la barra dello scafo totale e i passi rimasti.
@@ -185,6 +195,8 @@ Più navi tue nello stesso settore possono formare una **squadra** dal pannello 
 - Puoi sciogliere la squadra in qualsiasi momento. Se tutte le navi vengono distrutte, l'esito è «Squadra distrutta».
 
 ## 10. Combattimento
+
+![Combattimento di squadra](docs/screenshots/07-combattimento.jpg)
 
 Ogni scontro si risolve con **due dadi a 6 facce**:
 
@@ -218,6 +230,8 @@ Distruggere un nemico vale **2 punti**.
 - Ogni colonia vale **5 punti** e ogni edificio **1 punto**.
 
 ## 13. La superficie del pianeta
+
+![Superficie del pianeta](docs/screenshots/05-superficie-pianeta.jpg)
 
 Apri la superficie dal pannello della colonia.
 
@@ -328,6 +342,8 @@ Edifici disponibili dall'inizio: Campo solare, Miniera, Estrattore di ghiaccio, 
 
 ## 15. Ricerca
 
+![Albero delle ricerche](docs/screenshots/08-ricerca.jpg)
+
 Dal pulsante **Ricerca** spendi scienza per sbloccare nuovi edifici e potenziamenti. Ogni ricerca si completa subito. Alcune richiedono ricerche precedenti. Ogni 10 scienza spesa (ricerche e carte) vale **1 punto**. Le ricerche di livello più alto sbloccano edifici che richiedono più turni di costruzione.
 
 | Ricerca | Costo (scienza) | Richiede | Sblocca |
@@ -362,6 +378,8 @@ In una colonia con **Spazioporto** puoi:
 | **Testate a fusione** | Fusione nucleare | 30 Crediti, 25 Metalli, 6 Terre rare | +2 attacco. |
 
 ## 17. Carte
+
+![Mercato delle carte](docs/screenshots/09-mercato-carte.jpg)
 
 Ogni fazione parte con un mazzo base di 12 carte e due carte esclusive. Giocare una carta costa **Punti Comando**. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocarla. Le carte giocate finiscono negli scarti e tornano nel mazzo quando si rimescola. Puoi anche scartare una carta.
 
@@ -401,6 +419,8 @@ Dal pulsante **Carte** si apre il **mercato**: 4 carte acquistabili con la scien
 | **Via della seta stellare** | Fazione | 1 | — | esclusiva Agenzia Spaziale Cinese | +5 crediti e +2 cibo per ogni tua colonia. |
 
 ## 18. Carte speciali
+
+![Carte speciali](docs/screenshots/10-carte-speciali.jpg)
 
 Ci sono 26 carte speciali, comuni, rare o leggendarie (probabilità 70%, 25% e 5%). Si equipaggiano dal pulsante **Speciali**:
 
@@ -486,6 +506,8 @@ Un incrociatore (o una squadra armata) che porta a zero l'integrità di una colo
 Chi raggiunge **180 punti** vince, ma il round si chiude sempre: tutti giocano lo stesso numero di turni. Se più giocatori superano la soglia vince il punteggio più alto. Se nessuno arriva a 180, al **turno 120** vince chi ha più punti. Un giocatore che resta senza colonie e senza navi colonia è eliminato.
 
 ## 22. Audio
+
+![Comandi audio](docs/screenshots/11-audio.jpg)
 
 Il pulsante **Audio** in alto apre i comandi:
 
