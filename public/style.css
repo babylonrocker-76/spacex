@@ -1151,3 +1151,50 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .svkey small{color:var(--mut,#aab6c8)}
 .svkey code{font-size:30px;letter-spacing:.18em;color:#7fe3ff}
 .savem .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+
+/* ---------- account e verifica in due passaggi ---------- */
+.au-play,.au-panel{display:grid;gap:14px}
+.au-play.hidden,.au-panel.hidden,.au-bar.hidden{display:none}
+.au-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(160,190,255,.18);border-radius:12px;background:rgba(10,16,32,.55)}
+.au-who{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.au-who>.ic{width:20px;height:20px;color:#7fe3ff;flex:none}
+.au-who b{font-family:"Chakra Petch",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.au-badge{display:inline-flex;align-items:center;gap:4px;font:600 11.5px "Chakra Petch",sans-serif;font-style:normal;padding:2px 8px;border-radius:99px;border:1px solid rgba(255,190,110,.45);color:#ffd59a;white-space:nowrap}
+.au-badge .ic{width:12px;height:12px}
+.au-badge.on{border-color:rgba(143,224,122,.5);color:#b6f0a6}
+.au-bar button{min-height:34px;padding:6px 12px}
+.au-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:12px;background:rgba(10,16,32,.6);border:1px solid rgba(160,190,255,.16)}
+.au-tabs button{border:0;background:transparent;color:var(--mut)}
+.au-tabs button.on{background:linear-gradient(160deg,rgba(111,227,255,.22),rgba(201,139,255,.18));color:var(--ink)}
+.au-form{display:grid;gap:8px}
+.au-form label{font-size:13px;color:var(--mut);margin-top:4px}
+.au-form button[type=submit]{margin-top:6px}
+.au-code{font:700 26px "Chakra Petch",monospace;letter-spacing:.3em;text-align:center}
+.au-head{display:flex;gap:14px;align-items:center}
+.au-head>.ic{width:42px;height:42px;color:#7fe3ff}
+.au-head h2{margin:2px 0}
+.au-links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px}
+.au-links a,.au-open{color:#7fe3ff}
+#security{z-index:46}
+.au-sec{width:min(600px,100%);border-color:#2f4670;animation:evIn .2s ease-out}
+.au-sec .svhead .ic{color:#7fe3ff}
+.au-sec .svhead>div{flex:1}
+.au-x{min-height:36px;padding:6px}
+.au-x .ic{width:18px!important;height:18px!important;color:var(--mut)!important}
+.au-sec .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.au-steps{margin:10px 0 4px;padding-left:22px;display:grid;gap:6px;color:#cdd7ea}
+.au-qrrow{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:8px 0 14px}
+.au-qr{background:#fff;padding:8px;border-radius:12px;line-height:0;box-shadow:0 0 0 1px rgba(111,227,255,.4),0 0 30px rgba(111,227,255,.18)}
+.au-qrtxt{flex:1;min-width:220px;display:grid;gap:8px}
+.au-qrtxt p{margin:0}
+.au-secret{font:700 15px "Chakra Petch",monospace;letter-spacing:.08em;color:#fff;background:#0a1020;border:1px dashed #3a5a8c;border-radius:8px;padding:8px 10px;word-break:break-all;user-select:all}
+.au-open{font-size:13px}
+.au-rec{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0;padding:14px;border-radius:14px;border:1px dashed #3a5a8c;background:rgba(111,227,255,.06)}
+.au-rec code{font:700 18px "Chakra Petch",monospace;letter-spacing:.12em;color:#7fe3ff;text-align:center}
+.au-ok{display:flex;gap:8px;align-items:center;color:#b6f0a6}
+.au-ok .ic{width:20px;height:20px;flex:none}
+.au-warn{padding:10px 12px;border-radius:10px;border:1px solid rgba(255,190,110,.5);background:rgba(255,170,60,.08);color:#ffd59a}
+.au-det{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.au-det summary{cursor:pointer;font:600 14px "Chakra Petch",sans-serif;color:#cdd7ea}
+.au-det .au-form{margin-top:10px}
+@media (max-width:520px){.au-who{flex-basis:100%}.au-bar button{flex:1}.au-rec{grid-template-columns:1fr}}

@@ -15,7 +15,12 @@
   async function post(path, body) {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({ error: 'Errore di rete.' }));
-    if (!r.ok) throw new Error(j.error || 'Errore.');
+    if (!r.ok) {
+      const err = new Error(j.error || 'Errore.'); err.restart = !!j.restart;
+      if (j.auth && !path.startsWith('/api/auth/')) setTimeout(authLost, 0);
+      if (j.setup2fa) setTimeout(openSecurity, 0);
+      throw err;
+    }
     return j;
   }
   function saveSess() { try { sessionStorage.setItem('dp-session', JSON.stringify(sess)); } catch (e) { /* ignora */ } }
@@ -34,7 +39,7 @@
       if (++errCount > 6) {
         es.close(); es = null; sess = null; saveSess();
         toast('Partita non più disponibile sul server.', true);
-        show('home');
+        show('home'); authMe().then(renderHome);
       }
     };
     history.replaceState(null, '', '#' + sess.code);
@@ -82,7 +87,10 @@
   }
   const fmtDate = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   function renderSaves() {
-    const list = loadSaves().filter(x => x.winner === null || x.winner === undefined);
+    // con un account, l'elenco arriva dal server (vale su ogni dispositivo) e si unisce a quello di questo browser
+    let all = loadSaves();
+    if (AU.games) { const codes = new Set(AU.games.map(x => x.code)); all = [...AU.games, ...all.filter(x => !codes.has(x.code))].sort((a, b) => (b.savedAt || b.last || 0) - (a.savedAt || a.last || 0)); }
+    const list = all.filter(x => x.winner === null || x.winner === undefined).slice(0, 12);
     if (!list.length) { $('#savedBox').innerHTML = ''; return; }
     $('#savedBox').innerHTML = `<h3>Le tue partite</h3>` + list.map(x => {
       const f = D.FACTIONS[x.fid] || D.FACTIONS[0];
@@ -90,8 +98,13 @@
       const vic = x.opts && x.opts.victory === 'annihil' ? 'annientamento' : '';
       return `<div class="svrow" style="--fc2:${f.color}"><span class="svem">${G.emblem(x.fid, 30)}</span><span class="svb"><b>${esc(x.name)} · ${esc(f.name)}</b><small>${x.phase === 'lobby' ? 'Sala d\'attesa' : 'Turno ' + x.turn}${gal ? ' · ' + gal : ''}${vic ? ' · ' + vic : ''}${x.others && x.others.length ? ' · con ' + esc(x.others.join(', ')) : ''}</small><small>${x.saved ? 'Salvata' : 'Giocata'} il ${fmtDate(x.savedAt || x.last)}${x.key ? ` · chiave <code>${esc(x.key)}</code>` : ''}</small></span><button class="small primary" data-resume="${x.code}">Riprendi</button><button class="small ghost" data-forget="${x.code}" title="Togli dall'elenco (la partita resta sul server)">✕</button></div>`;
     }).join('');
-    $('#savedBox').querySelectorAll('[data-resume]').forEach(b => b.onclick = () => resumeGame(loadSaves().find(x => x.code === b.dataset.resume)));
-    $('#savedBox').querySelectorAll('[data-forget]').forEach(b => b.onclick = () => { storeSaves(loadSaves().filter(x => x.code !== b.dataset.forget)); renderSaves(); });
+    $('#savedBox').querySelectorAll('[data-resume]').forEach(b => b.onclick = () => resumeGame(list.find(x => x.code === b.dataset.resume)));
+    $('#savedBox').querySelectorAll('[data-forget]').forEach(b => b.onclick = () => forgetGame(b.dataset.forget));
+  }
+  function forgetGame(code) {
+    storeSaves(loadSaves().filter(x => x.code !== code));
+    if (AU.games) { AU.games = AU.games.filter(x => x.code !== code); post('/api/auth/forget', { code }).catch(() => {}); }
+    renderSaves();
   }
   async function resumeGame(x) {
     if (!x) return;
@@ -99,8 +112,9 @@
       const r = await post('/api/join', { code: x.code, token: x.token, name: x.name });
       sess = { code: r.code, token: r.token }; saveSess(); ui.placed = false; connect();
     } catch (e) {
+      if (/Accedi/.test(e.message)) return;
       toast('Questa partita non è più disponibile sul server.', true);
-      storeSaves(loadSaves().filter(y => y.code !== x.code)); renderSaves();
+      forgetGame(x.code);
     }
   }
   $('#btnResume').onclick = async () => {
@@ -113,7 +127,7 @@
     if (es) es.close(); es = null; sess = null; saveSess(); V = null;
     history.replaceState(null, '', '#');
     for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
-    show('home'); renderSaves();
+    show('home'); renderHome();
   }
   $('#btnSave').onclick = async () => {
     try {
@@ -130,7 +144,185 @@
       $('#svStay').onclick = () => $('#saveDone').classList.add('hidden');
     } catch (e) { toast(e.message, true); }
   };
-  renderSaves();
+  // ---------- account e autenticazione a due fattori ----------
+  const AU = { user: null, disabled: false, mode: 'login', pending: null, recovery: false, games: null };
+  async function authMe() {
+    try {
+      const r = await fetch('/api/auth/me', { headers: { 'Cache-Control': 'no-store' } });
+      const j = await r.json();
+      AU.disabled = !!j.disabled; AU.user = j.user || null; AU.signup = j.signup !== false;
+    } catch (e) { AU.disabled = true; }
+  }
+  function authLost() {
+    if (es) es.close(); es = null; V = null;
+    AU.user = null; AU.games = null; AU.mode = 'login'; AU.pending = null;
+    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt', 'security']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
+    show('home'); renderHome();
+  }
+  function renderHome() {
+    const logged = AU.disabled || !!AU.user;
+    $('#authPanel').classList.toggle('hidden', logged);
+    $('#playPanel').classList.toggle('hidden', !logged);
+    if (!logged) return renderAuth();
+    const ub = $('#userBar');
+    ub.classList.toggle('hidden', AU.disabled);
+    if (!AU.disabled) {
+      const u = AU.user;
+      ub.innerHTML = `<span class="au-who">${IC('user')}<b>${esc(u.name)}</b><em class="au-badge ${u.totp ? 'on' : ''}">${IC('lock')}${u.totp ? '2FA attiva' : '2FA non attiva'}</em></span><button class="small" id="btnSec">Sicurezza</button><button class="small ghost" id="btnLogout">Esci</button>`;
+      $('#btnSec').onclick = openSecurity;
+      $('#btnLogout').onclick = async () => { try { await post('/api/auth/logout', {}); } catch (e) { /* ignora */ } sess = null; saveSess(); authLost(); toast('Sei uscito dal tuo account.'); };
+      if (!$('#name').value.trim()) $('#name').value = u.name;
+      if (u.mustSetup2fa) openSecurity();
+      loadServerGames();
+    }
+    renderSaves();
+  }
+  async function loadServerGames() {
+    try { AU.games = (await post('/api/auth/games', {})).games; renderSaves(); } catch (e) { /* ignora */ }
+  }
+  function renderAuth() {
+    const p = $('#authPanel');
+    if (AU.pending) {
+      p.innerHTML = `<div class="au-head">${IC('lock')}<div><small class="eyebrow">Verifica in due passaggi</small><h2>Codice di sicurezza</h2></div></div>
+        <p class="hint big">${AU.recovery ? 'Inserisci uno dei codici di recupero che hai salvato quando hai attivato la verifica. Ogni codice si usa una sola volta.' : 'Apri l\'app di autenticazione sul telefono (Google Authenticator, Authy, Microsoft Authenticator...) e inserisci il codice a 6 cifre di Dominio Profondo.'}</p>
+        <form id="auForm" class="au-form" autocomplete="on">
+          ${AU.recovery ? '<input id="auCode" class="au-code" maxlength="12" placeholder="xxxx-xxxx" autocomplete="off" aria-label="Codice di recupero" autocapitalize="off" spellcheck="false">'
+            : '<input id="auCode" class="au-code" maxlength="7" inputmode="numeric" pattern="[0-9 ]*" placeholder="000000" autocomplete="one-time-code" aria-label="Codice a 6 cifre">'}
+          <button class="primary big" type="submit">Verifica e entra</button>
+        </form>
+        <div class="au-links"><a href="#" id="auAlt">${AU.recovery ? 'Usa il codice dell\'app' : 'Ho perso il telefono: usa un codice di recupero'}</a><a href="#" id="auBack">Torna indietro</a></div>`;
+      $('#auAlt').onclick = e => { e.preventDefault(); AU.recovery = !AU.recovery; renderAuth(); };
+      $('#auBack').onclick = e => { e.preventDefault(); AU.pending = null; AU.recovery = false; renderAuth(); };
+      $('#auForm').onsubmit = async e => {
+        e.preventDefault();
+        try {
+          const r = await post('/api/auth/2fa', { pending: AU.pending, code: $('#auCode').value });
+          AU.pending = null; AU.recovery = false; loggedIn(r.user);
+          if (r.user.recoveryLeft <= 2) toast(`Ti restano ${r.user.recoveryLeft} codici di recupero: generane di nuovi da «Sicurezza».`, true);
+        } catch (err) { toast(err.message, true); if (err.restart) { AU.pending = null; renderAuth(); } else { $('#auCode').select(); } }
+      };
+      setTimeout(() => $('#auCode').focus(), 30);
+      return;
+    }
+    const reg = AU.mode === 'register';
+    p.innerHTML = `<div class="au-tabs" role="tablist"><button type="button" role="tab" class="${reg ? '' : 'on'}" data-m="login">Accedi</button>${AU.signup ? `<button type="button" role="tab" class="${reg ? 'on' : ''}" data-m="register">Crea un account</button>` : ''}</div>
+      <h2>${reg ? 'Nuovo comandante' : 'Bentornato, comandante'}</h2>
+      <form id="auForm" class="au-form">
+        <label for="auUser">Nome utente</label>
+        <input id="auUser" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        <label for="auPw">Password</label>
+        <input id="auPw" type="password" maxlength="200" autocomplete="${reg ? 'new-password' : 'current-password'}" required>
+        ${reg ? '<label for="auPw2">Ripeti la password</label><input id="auPw2" type="password" maxlength="200" autocomplete="new-password" required><p class="hint">Almeno 8 caratteri. Dopo l\'accesso potrai attivare la verifica in due passaggi con un\'app sul telefono.</p>' : ''}
+        <button class="primary big" type="submit">${reg ? 'Crea l\'account e entra' : 'Accedi'}</button>
+      </form>
+      <p class="hint">${reg ? 'Le tue partite restano legate all\'account: le ritrovi da qualsiasi computer o telefono.' : 'Se hai attivato la verifica in due passaggi, dopo la password ti chiederemo il codice dell\'app.'}</p>`;
+    p.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { AU.mode = b.dataset.m; renderAuth(); });
+    $('#auForm').onsubmit = async e => {
+      e.preventDefault();
+      const user = $('#auUser').value.trim(), password = $('#auPw').value;
+      if (reg && password !== $('#auPw2').value) return toast('Le due password non coincidono.', true);
+      try {
+        const r = await post(reg ? '/api/auth/register' : '/api/auth/login', { user, password });
+        if (r.need2fa) { AU.pending = r.pending; AU.recovery = false; renderAuth(); return; }
+        loggedIn(r.user);
+        if (reg) setTimeout(() => toast('Account creato. Ti consigliamo di attivare la verifica in due passaggi da «Sicurezza».'), 300);
+      } catch (err) { toast(err.message, true); }
+    };
+    setTimeout(() => $('#auUser').focus(), 30);
+  }
+  function loggedIn(user) {
+    AU.user = user; AU.games = null;
+    if (sess && sess.code) { connect(); return; }
+    renderHome();
+  }
+  // finestra «Sicurezza»: attiva/disattiva il secondo fattore, codici di recupero, password
+  function openSecurity() {
+    $('#security').classList.remove('hidden');
+    renderSecurity();
+  }
+  function closeSecurity() {
+    if (AU.user && AU.user.mustSetup2fa) return toast('Su questo server la verifica in due passaggi è obbligatoria.', true);
+    $('#security').classList.add('hidden');
+  }
+  function secHead(sub) {
+    return `<div class="svhead">${IC('lock')}<div><small class="eyebrow">Account ${esc(AU.user.name)}</small><h2>${sub}</h2></div><button class="ghost small au-x" id="secX" aria-label="Chiudi">${IC('x')}</button></div>`;
+  }
+  function showRecovery(codes, title) {
+    const box = $('#secBox');
+    box.innerHTML = secHead(title) + `<p>Salva questi <b>codici di recupero</b> in un posto sicuro (stampali o mettili in un gestore di password). Se perdi il telefono, ognuno ti fa entrare <b>una sola volta</b> al posto del codice dell'app. Non li mostreremo più.</p>
+      <div class="au-rec">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>
+      <div class="actions"><button class="big" id="recCopy">Copia i codici</button><button class="big" id="recDl">Scarica come file</button><button class="primary big" id="recOk">Li ho salvati</button></div>`;
+    const txt = `Dominio Profondo - codici di recupero per ${AU.user.name}\n\n${codes.join('\n')}\n\nOgni codice si usa una sola volta.\n`;
+    $('#recCopy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Codici copiati.'), () => toast('Copia non riuscita: selezionali a mano.', true));
+    $('#recDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'dominio-profondo-codici-recupero.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    $('#recOk').onclick = () => { renderSecurity(); };
+    $('#secX').onclick = closeSecurity;
+  }
+  function renderSecurity() {
+    const u = AU.user, box = $('#secBox');
+    if (!u) return $('#security').classList.add('hidden');
+    const pwForm = `<details class="au-det"><summary>Cambia password</summary><form id="pwForm" class="au-form">
+        <input type="text" autocomplete="username" value="${esc(u.name)}" hidden>
+        <label for="pwOld">Password attuale</label><input id="pwOld" type="password" autocomplete="current-password" required>
+        <label for="pwNew">Nuova password (almeno 8 caratteri)</label><input id="pwNew" type="password" autocomplete="new-password" required>
+        <button type="submit">Aggiorna la password</button></form></details>`;
+    if (!u.totp) {
+      box.innerHTML = secHead('Verifica in due passaggi') + `
+        ${u.mustSetup2fa ? '<p class="au-warn">Su questo server la verifica in due passaggi è obbligatoria: attivala per continuare a giocare.</p>' : ''}
+        <p>Con la verifica in due passaggi, per entrare servono la password <b>e</b> un codice a 6 cifre che cambia ogni 30 secondi, generato da un'app sul tuo telefono. Anche chi scopre la tua password non può entrare senza il telefono.</p>
+        <ol class="au-steps"><li>Installa un'app di autenticazione: Google Authenticator, Microsoft Authenticator, Authy, 1Password o simili.</li><li>Premi «Attiva» e inquadra il codice QR con l'app.</li><li>Scrivi qui il codice a 6 cifre che appare nell'app.</li></ol>
+        <div class="actions"><button class="primary big" id="totpGo">Attiva la verifica in due passaggi</button></div>${pwForm}`;
+      $('#totpGo').onclick = async () => {
+        try {
+          const r = await post('/api/auth/totp/setup', {});
+          box.innerHTML = secHead('Inquadra il codice QR') + `
+            <div class="au-qrrow"><div class="au-qr">${QR.svg(r.uri, 208)}</div>
+            <div class="au-qrtxt"><p>Apri l'app di autenticazione, scegli <b>Aggiungi account</b> e inquadra il codice.</p><p class="hint">Non riesci a inquadrarlo? Inserisci a mano questa chiave (tipo «basata sul tempo»):</p><code class="au-secret">${esc(r.secret)}</code>
+            <a class="au-open" href="${esc(r.uri)}">Apri nell'app di questo dispositivo</a></div></div>
+            <form id="enForm" class="au-form au-inline"><label for="enCode">Codice a 6 cifre mostrato dall'app</label><div class="join-row"><input id="enCode" class="au-code" maxlength="7" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"><button class="primary big" type="submit">Conferma</button></div></form>`;
+          $('#secX').onclick = closeSecurity;
+          $('#enForm').onsubmit = async e => {
+            e.preventDefault();
+            try {
+              const x = await post('/api/auth/totp/enable', { code: $('#enCode').value });
+              AU.user = x.user; renderHome(); showRecovery(x.recovery, 'Verifica attiva');
+              toast('Verifica in due passaggi attivata.');
+            } catch (err) { toast(err.message, true); $('#enCode').select(); }
+          };
+          setTimeout(() => $('#enCode').focus(), 30);
+        } catch (err) { toast(err.message, true); }
+      };
+    } else {
+      box.innerHTML = secHead('Verifica in due passaggi attiva') + `
+        <p class="au-ok">${IC('check')} Il tuo account è protetto: per entrare servono la password e il codice dell'app.</p>
+        <p class="hint">Codici di recupero ancora validi: <b>${u.recoveryLeft}</b> su 8.</p>
+        <form id="tfForm" class="au-form">
+          <input type="text" autocomplete="username" value="${esc(u.name)}" hidden>
+          <label for="tfPw">Password</label><input id="tfPw" type="password" autocomplete="current-password" required>
+          <label for="tfCode">Codice dell'app (o un codice di recupero)</label><input id="tfCode" maxlength="12" autocomplete="one-time-code" placeholder="000000" required>
+          <div class="actions"><button type="submit" data-a="recovery">Genera nuovi codici di recupero</button><button type="submit" class="danger" data-a="disable">Disattiva la verifica</button></div>
+        </form>${pwForm}`;
+      let which = 'recovery';
+      box.querySelectorAll('#tfForm [data-a]').forEach(b => b.onclick = () => { which = b.dataset.a; });
+      $('#tfForm').onsubmit = async e => {
+        e.preventDefault();
+        try {
+          const x = await post('/api/auth/totp/' + which, { password: $('#tfPw').value, code: $('#tfCode').value });
+          AU.user = x.user; renderHome();
+          if (which === 'recovery') showRecovery(x.recovery, 'Nuovi codici di recupero');
+          else { renderSecurity(); toast('Verifica in due passaggi disattivata.'); }
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+    $('#secX').onclick = closeSecurity;
+    $('#pwForm').onsubmit = async e => {
+      e.preventDefault();
+      try { await post('/api/auth/password', { old: $('#pwOld').value, password: $('#pwNew').value }); toast('Password aggiornata. Le altre sessioni sono state chiuse.'); $('#pwForm').reset(); $('#pwForm').closest('details').open = false; } catch (err) { toast(err.message, true); }
+    };
+  }
+  $('#security').addEventListener('click', e => { if (e.target.id === 'security') closeSecurity(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#security').classList.contains('hidden')) closeSecurity(); });
+
 
   // ---------- lobby ----------
   function lobbyCall(action, extra) { return post('/api/lobby', { code: sess.code, token: sess.token, action, ...extra }).catch(e => toast(e.message, true)); }
@@ -2296,5 +2488,9 @@
   document.addEventListener('pointerdown', e => { if (e.target.closest('.music')) return; if (musicOn && !Music.playing) { Music.start(); syncMusic(); } });
   syncMusic();
 
-  if (sess && sess.code) connect(); else show('home');
+  // all'avvio: chi è collegato? (con gli account attivi serve l'accesso prima di giocare)
+  authMe().then(() => {
+    if ((AU.disabled || AU.user) && sess && sess.code && !(AU.user && AU.user.mustSetup2fa)) connect();
+    else { show('home'); renderHome(); }
+  });
 })();

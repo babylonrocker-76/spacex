@@ -81,7 +81,7 @@ docker build -t dominio-profondo .
 docker run -d -p 8080:8080 -v dominio-dati:/data --name dominio-profondo dominio-profondo
 ```
 
-Per giocare fuori dalla rete di casa serve esporre la porta 8080 (o mettere il container dietro un reverse proxy). Il server usa Server-Sent Events: se usi nginx, disattiva il buffering su `/api/stream`.
+Per giocare fuori dalla rete di casa metti il container dietro un reverse proxy con HTTPS (vedi [Account e verifica in due passaggi](#account-e-verifica-in-due-passaggi)). Il server usa Server-Sent Events: se usi nginx, disattiva il buffering su `/api/stream`.
 
 ## Avvio senza Docker
 
@@ -91,19 +91,79 @@ Serve Node 18 o superiore, nessuna dipendenza da installare:
 node server/server.js        # porta 8080, oppure PORT=3000 node server/server.js
 ```
 
+## Account e verifica in due passaggi
+
+Per giocare serve un **account** (nome utente e password). Le partite restano legate all'account, quindi le ritrovi in «Le tue partite» da qualsiasi computer o telefono.
+
+| <img src="docs/screenshots/30-accesso.jpg" alt="Accesso" width="440"><br>**Accesso e registrazione** | <img src="docs/screenshots/31-verifica-due-passaggi.jpg" alt="Verifica in due passaggi" width="440"><br>**Attivazione della verifica in due passaggi** |
+|:---:|:---:|
+
+- **Password cifrate.** Le password non vengono mai salvate in chiaro: il server ne conserva solo l'impronta calcolata con **scrypt** (sale casuale per ogni utente), la funzione di Node.js pensata proprio per le password. Così il gioco resta senza dipendenze esterne.
+- **Verifica in due passaggi (2FA).** Da **Sicurezza** nella schermata iniziale si inquadra un codice QR con un'app di autenticazione (Google Authenticator, Microsoft Authenticator, Authy, 1Password...). Da quel momento, dopo la password, serve anche il **codice a 6 cifre** che l'app cambia ogni 30 secondi (standard TOTP, RFC 6238). Niente SMS né email.
+- **Codici di recupero.** All'attivazione ricevi 8 codici monouso da conservare: servono per entrare se perdi il telefono. Si possono rigenerare da **Sicurezza**.
+- **Sessioni.** Dopo l'accesso il browser riceve un cookie di sessione sicuro (HttpOnly, SameSite) che dura 30 giorni. **Esci** chiude la sessione.
+- **Protezioni.** Dopo 5 tentativi sbagliati di password o di codice l'accesso a quell'account si blocca per 15 minuti; un codice dell'app già usato non vale una seconda volta; le richieste da altri siti vengono rifiutate.
+
+Utenti e sessioni sono salvati in `users.json` nella stessa cartella delle partite (il volume `/data` in Docker).
+
+### ⚠ Serve HTTPS se il gioco è su internet
+
+Password e cookie di sessione viaggiano in chiaro su `http://`. In rete di casa va bene, ma **se esponi il gioco su internet mettilo dietro un reverse proxy con HTTPS**. Il modo più semplice è [Caddy](https://caddyserver.com), che ottiene da solo il certificato Let's Encrypt:
+
+```
+# Caddyfile
+gioco.tuodominio.it {
+    reverse_proxy localhost:8080
+}
+```
+
+Con nginx: `proxy_set_header X-Forwarded-Proto $scheme;`, `proxy_set_header Host $host;` e `proxy_buffering off;` su `/api/stream`. Il server riconosce l'HTTPS dall'intestazione `X-Forwarded-Proto` e marca il cookie come `Secure`.
+
+### Impostazioni (variabili d'ambiente)
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `AUTH` | `1` | `0` disattiva gli account: si gioca senza accesso, come nelle versioni precedenti (comodo in rete locale). |
+| `ALLOW_SIGNUP` | `1` | `0` chiude le registrazioni: crea prima gli account che ti servono, poi riavvia con `0`. |
+| `REQUIRE_2FA` | `0` | `1` rende obbligatoria la verifica in due passaggi: chi non l'ha attivata deve farlo prima di giocare. |
+| `SESSION_DAYS` | `30` | Durata della sessione in giorni. |
+| `COOKIE_SECURE` | — | `1` forza il cookie `Secure` anche se il proxy non manda `X-Forwarded-Proto`. |
+| `TRUST_PROXY` | — | `1` usa l'indirizzo in `X-Forwarded-For` per i limiti ai tentativi (solo dietro un proxy fidato). |
+| `AUTH_ISSUER` | `Dominio Profondo` | Nome mostrato nell'app di autenticazione. |
+
+Con Docker Compose si aggiungono sotto `environment:` (vedi `docker-compose.yml`).
+
+### Amministrazione
+
+Se un giocatore perde il telefono e anche i codici di recupero, l'amministratore può togliere il secondo fattore dalla riga di comando, anche a server acceso:
+
+```bash
+docker compose exec dominio-profondo node server/admin.js list
+docker compose exec dominio-profondo node server/admin.js reset-2fa <utente>
+docker compose exec dominio-profondo node server/admin.js passwd <utente> <nuova-password>
+docker compose exec dominio-profondo node server/admin.js logout <utente>
+docker compose exec dominio-profondo node server/admin.js delete <utente>
+```
+
+Senza Docker: `DATA_DIR=./data node server/admin.js list`.
+
 ## Come si gioca in più persone
 
-1. Un giocatore clicca **Crea una partita** e ottiene un codice di 5 lettere.
-2. Gli altri aprono lo stesso indirizzo, inseriscono il codice e cliccano **Unisciti** (oppure usano il link copiato con **Copia link**).
-3. Ognuno sceglie la propria fazione; l'host può riempire i posti liberi con l'intelligenza artificiale.
-4. L'host avvia la partita. I turni sono a rotazione; se qualcuno si disconnette, l'host può saltare il suo turno.
+1. Ognuno entra con il proprio account (o lo crea al primo accesso).
+2. Un giocatore clicca **Crea una partita** e ottiene un codice di 5 lettere.
+3. Gli altri aprono lo stesso indirizzo, inseriscono il codice e cliccano **Unisciti** (oppure usano il link copiato con **Copia link**).
+4. Ognuno sceglie la propria fazione; l'host può riempire i posti liberi con l'intelligenza artificiale.
+5. L'host avvia la partita. I turni sono a rotazione; se qualcuno si disconnette, l'host può saltare il suo turno.
 
 Le regole complete sono nel pulsante **Regole** dentro il gioco e nel [manuale di gioco](MANUALE.md), con tutte le tabelle di fazioni, navi, edifici, ricerche e carte.
 
 ## Struttura
 
 - `server/server.js` server HTTP senza dipendenze: file statici, lobby, azioni, aggiornamenti in tempo reale, salvataggio su disco.
+- `server/auth.js` account: password con scrypt, sessioni, verifica in due passaggi TOTP, codici di recupero, limiti ai tentativi.
+- `server/admin.js` riga di comando per gestire gli account (reset del secondo fattore, password).
 - `server/engine.js` motore di gioco: mappa, movimento, combattimento, colonie, carte, IA delle fazioni, alieni.
 - `shared/data.js` dati di gioco: fazioni, pianeti, terreni, edifici, navi, alieni, carte (modificabili per il bilanciamento).
+- `shared/qr.js` generatore di codici QR senza dipendenze, per attivare la verifica in due passaggi.
 - `shared/rules.js` regole condivise tra server e browser (produzione delle colonie, costi).
 - `public/` interfaccia: mappa a esagoni su canvas, pannello dettagli, superficie dei pianeti, mano di carte.

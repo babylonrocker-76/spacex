@@ -52,7 +52,7 @@ node server/server.js          # porta 8080
 PORT=3000 node server/server.js
 ```
 
-Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy. Il gioco usa Server-Sent Events: con nginx disattiva il buffering su `/api/stream`.
+Per giocare fuori dalla rete di casa usa un reverse proxy **con HTTPS** (per esempio Caddy), perché password e sessioni non devono viaggiare in chiaro su internet. Il gioco usa Server-Sent Events: con nginx disattiva il buffering su `/api/stream`. Le opzioni degli account (`AUTH`, `ALLOW_SIGNUP`, `REQUIRE_2FA`...) sono descritte nel README.
 
 ## 2. Creare e unirsi a una partita
 
@@ -60,7 +60,7 @@ Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy
 
 ![Sala d'attesa](docs/screenshots/02-sala-attesa.jpg)
 
-1. Nella schermata iniziale scrivi il tuo nome e premi **Crea una partita**. Ottieni un codice di 5 lettere.
+1. Entra con il tuo account (o creane uno: vedi [Account e verifica in due passaggi](#account-e-verifica-in-due-passaggi)). Poi scrivi il tuo nome da comandante e premi **Crea una partita**. Ottieni un codice di 5 lettere.
 2. Gli altri giocatori aprono lo stesso indirizzo, inseriscono il codice e premono **Unisciti**, oppure usano il link copiato con **Copia link**.
 3. Nella sala d'attesa ci sono quattro posti al tavolo. Ognuno sceglie la propria fazione dalle schede grandi: ogni scheda mostra la nave tipica, i punti di forza, i punti deboli e le due carte esclusive.
 4. L'host può riempire i posti vuoti con l'**intelligenza artificiale** (pulsante sul posto libero).
@@ -82,11 +82,25 @@ Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy
    La partita in corso mostra la modalità accanto al numero del turno.
 6. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
 
+### Account e verifica in due passaggi
+
+- Per giocare si entra con un **account**: nella schermata iniziale scegli **Crea un account** (nome utente di 3-20 caratteri, password di almeno 8) oppure **Accedi**. La password è conservata cifrata con scrypt.
+- Le partite che crei o a cui ti unisci restano legate all'account: in **Le tue partite** le ritrovi da qualsiasi computer o telefono, dopo l'accesso.
+- In alto nel riquadro vedi il tuo nome, lo stato della verifica (**2FA attiva** o **non attiva**), il pulsante **Sicurezza** e **Esci**.
+- **Attivare la verifica in due passaggi.** Apri **Sicurezza**, premi **Attiva** e inquadra il codice QR con un'app di autenticazione (Google Authenticator, Microsoft Authenticator, Authy, 1Password...). Se non puoi inquadrarlo, inserisci a mano la chiave mostrata sotto. Poi scrivi il codice a 6 cifre dell'app e premi **Conferma**.
+- **Codici di recupero.** Subito dopo ricevi 8 codici monouso (puoi copiarli o scaricarli come file). Conservali: se perdi il telefono, uno di questi sostituisce il codice dell'app per un accesso (**Ho perso il telefono: usa un codice di recupero**).
+- Da quel momento, dopo la password, il gioco chiede il **codice a 6 cifre**, che cambia ogni 30 secondi. Se il codice risulta sbagliato controlla che l'ora del telefono sia impostata in automatico.
+- Da **Sicurezza** puoi generare nuovi codici di recupero, disattivare la verifica (servono password e codice) o cambiare la password. Cambiare password o attivare la verifica chiude le sessioni aperte sugli altri dispositivi.
+- Dopo 5 tentativi sbagliati l'accesso a quell'account si blocca per 15 minuti.
+- Se hai perso sia il telefono sia i codici di recupero, chiedi a chi gestisce il server: può togliere il secondo fattore con `node server/admin.js reset-2fa <utente>`.
+
+![Verifica in due passaggi](docs/screenshots/31-verifica-due-passaggi.jpg)
+
 ### Salvare e riprendere una partita
 
 - In partita, il pulsante **Salva ed esci** in alto salva la partita sul server e mostra la tua **chiave di ripresa** (8 caratteri, per esempio `K7QX-M2PA`). Puoi uscire alla schermata iniziale o continuare a giocare.
 - Una partita salvata **non scade**. Le altre restano sul server per 30 giorni dall'ultima mossa.
-- Nella schermata iniziale, il riquadro **Le tue partite** elenca le partite giocate da questo browser, con turno, galassia, avversari e chiave: premi **Riprendi**. La ✕ toglie una partita solo dall'elenco.
+- Nella schermata iniziale, il riquadro **Le tue partite** elenca le partite del tuo account (e quelle giocate da questo browser), con turno, galassia, avversari e chiave: premi **Riprendi**. La ✕ toglie una partita solo dall'elenco.
 - Da un altro computer o telefono scrivi la chiave in **Riprendi con la chiave di ripresa**: rientri nel tuo posto, con la tua fazione.
 - In una partita con altri giocatori umani gli altri possono continuare: quando tocca a te l'host può saltare il tuo turno. Le fazioni dell'IA aspettano il tuo ritorno.
 

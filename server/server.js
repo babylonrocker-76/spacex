@@ -4,11 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const E = require('./engine.js');
+const Auth = require('./auth.js');
 const { D } = E;
 
 const PORT = +process.env.PORT || 8080;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const ROOT = path.join(__dirname, '..');
+// AUTH=0 disattiva gli account (come nelle versioni precedenti, utile in rete locale)
+const AUTH = process.env.AUTH !== '0';
 const games = new Map(); // code -> game
 const streams = new Map(); // code -> Set<{res, token}>
 
@@ -20,6 +23,7 @@ try {
   for (const g of saved) { g.seats.forEach(s => (s.online = false)); games.set(g.code, g); }
   console.log(`Caricate ${games.size} partite salvate.`);
 } catch (e) { /* nessun salvataggio */ }
+const auth = AUTH ? Auth.create(DATA_DIR) : null;
 let saveTimer = null;
 function scheduleSave() {
   clearTimeout(saveTimer);
@@ -68,8 +72,39 @@ function setOnline(g) {
   g.seats.forEach(s => { s.online = s.ai || [...set].some(c => c.token === s.token); });
 }
 
+// riassunto delle partite di un account, per la schermata iniziale
+function listGames(list) {
+  const out = [];
+  for (const x of list) {
+    const g = games.get(x.code);
+    if (!g) continue;
+    const i = seatOf(g, x.token);
+    if (i < 0) continue;
+    const me = g.seats[i];
+    out.push({ code: g.code, token: x.token, name: me.name, fid: me.fid, phase: g.phase, turn: g.turn || 0, opts: g.opts, others: g.seats.filter((y, j) => j !== i).map(y => y.name), saved: !!g.saved, savedAt: g.savedAt, key: me.rkey || null, winner: g.winner === undefined ? null : g.winner, last: Math.max(x.at || 0, g.touched || 0) });
+  }
+  return out;
+}
+
 // ---------- API ----------
 async function api(req, res, url) {
+  // le richieste che modificano qualcosa devono arrivare da questa stessa pagina (protezione CSRF)
+  if (req.method === 'POST' && req.headers.origin) {
+    let oh = '';
+    try { oh = new URL(req.headers.origin).host; } catch (e) { /* origine non valida */ }
+    const hosts = [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean);
+    if (!hosts.includes(oh)) return send(res, 403, { error: 'Origine della richiesta non consentita.' });
+  }
+  if (url.pathname.startsWith('/api/auth/')) {
+    if (!auth) return send(res, 200, { user: null, disabled: true });
+    if (req.method !== 'POST' && url.pathname !== '/api/auth/me') return send(res, 405, { error: 'Metodo non permesso.' });
+    let b = {};
+    if (req.method === 'POST') { try { b = await readBody(req); } catch (e) { return send(res, 400, { error: 'Richiesta non valida.' }); } }
+    return auth.handle(req, res, url, b, send, { listGames });
+  }
+  const user = auth ? auth.userOf(req) : null;
+  if (auth && !user) return send(res, 401, { error: 'Accedi con il tuo account per giocare.', auth: true });
+  if (auth && auth.pub(user).mustSetup2fa) return send(res, 403, { error: 'Su questo server è obbligatoria l\'autenticazione a due fattori: attivala dalla schermata iniziale.', setup2fa: true });
   if (req.method === 'GET' && url.pathname === '/api/stream') {
     const g = games.get((url.searchParams.get('code') || '').toUpperCase());
     const token = url.searchParams.get('token') || '';
@@ -100,6 +135,7 @@ async function api(req, res, url) {
     g.seats.push({ name: cleanName(body.name), fid: 0, ai: false, token, host: true });
     games.set(code, g);
     scheduleSave();
+    if (auth) auth.linkGame(user, code, token);
     return send(res, 200, { code, token });
   }
   if (url.pathname === '/api/resume') {
@@ -107,7 +143,7 @@ async function api(req, res, url) {
     const key = k.slice(0, 4) + '-' + k.slice(4, 8);
     for (const g of games.values()) {
       const seat = g.seats.find(x => x.rkey === key);
-      if (seat) return send(res, 200, { code: g.code, token: seat.token });
+      if (seat) { if (auth) auth.linkGame(user, g.code, seat.token); return send(res, 200, { code: g.code, token: seat.token }); }
     }
     return send(res, 404, { error: 'Chiave di ripresa non valida o partita non più disponibile.' });
   }
@@ -115,7 +151,7 @@ async function api(req, res, url) {
   if (!g) return send(res, 404, { error: 'Partita non trovata. Controlla il codice.' });
 
   if (url.pathname === '/api/join') {
-    if (body.token && seatOf(g, body.token) >= 0) return send(res, 200, { code: g.code, token: body.token });
+    if (body.token && seatOf(g, body.token) >= 0) { if (auth) auth.linkGame(user, g.code, body.token); return send(res, 200, { code: g.code, token: body.token }); }
     if (g.phase !== 'lobby') return send(res, 400, { error: 'La partita è già iniziata.' });
     if (g.seats.length >= 4) return send(res, 400, { error: 'La partita è piena (4 giocatori).' });
     const used = g.seats.map(s => s.fid);
@@ -123,6 +159,7 @@ async function api(req, res, url) {
     const token = newToken();
     g.seats.push({ name: cleanName(body.name), fid, ai: false, token });
     broadcast(g);
+    if (auth) auth.linkGame(user, g.code, token);
     return send(res, 200, { code: g.code, token });
   }
 
@@ -210,4 +247,4 @@ http.createServer((req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (url.pathname.startsWith('/api/')) return api(req, res, url).catch(e => { console.error(e); send(res, 500, { error: 'Errore interno.' }); });
   serveStatic(req, res, url);
-}).listen(PORT, () => console.log(`Dominio Profondo in ascolto su http://0.0.0.0:${PORT}`));
+}).listen(PORT, () => console.log(`Dominio Profondo in ascolto su http://0.0.0.0:${PORT}` + (AUTH ? ' (account e 2FA attivi)' : ' (account disattivati)')));

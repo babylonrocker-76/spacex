@@ -536,6 +536,9 @@
     lance: '<circle cx="5" cy="19" r="2.5"/><path d="M7 17L20 4"/><path d="M15 4h5v5"/><path d="M17 12l3 1M11 7l1-3"/>',
     tsar: '<path d="M12 2v4"/><path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M8 13H5l3-3M16 13h3l-3-3"/><path d="M10 21h4"/>',
     dragon: '<path d="M12 2l8 3v6c0 5.5-3.5 9.5-8 11-4.5-1.5-8-5.5-8-11V5z"/><path d="M8 12h8M8 9h8M8 15h8M10 9v3M14 12v3"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.2-4 4.3-6 8-6s6.8 2 8 6"/>',
+    key: '<circle cx="8" cy="14" r="4.5"/><path d="M11.2 10.8L20 2M16 6l3 3M14 8l2 2"/>',
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.info}</svg>`;
   const shipCache = new Map();

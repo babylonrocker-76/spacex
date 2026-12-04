@@ -29,6 +29,9 @@
       </ul>
     </div>
     <div class="hero-panel">
+      <div id="authPanel" class="au-panel hidden"></div>
+      <div id="playPanel" class="au-play hidden">
+      <div id="userBar" class="au-bar hidden"></div>
       <h2>Entra in gioco</h2>
       <label for="name">Il tuo nome da comandante</label>
       <input id="name" maxlength="20" placeholder="Comandante" autocomplete="nickname">
@@ -44,6 +47,7 @@
       <div class="join-row">
         <input id="resumeKey" maxlength="9" placeholder="XXXX-XXXX" aria-label="Chiave di ripresa">
         <button id="btnResume" class="big">Riprendi</button>
+      </div>
       </div>
     </div>
   </div>
@@ -217,6 +221,7 @@
       <p><b>Navi in orbita.</b> Le navi armate ferme sopra un pianeta aiutano senza consumare azioni né passi. Quando una tua nave attacca una colonia, le altre tue navi nello stesso esagono aggiungono il loro fuoco (fino a +10) e alzano il contrattacco subito dalla colonia; durante un'invasione danno «Appoggio dall'orbita». Sopra una tua colonia invece le tue navi la difendono (fino a +5 difesa e fino a +6 alla guarnigione) e ricevono a loro volta la «Copertura planetaria» (fino a +4 difesa).</p>
       <p><b>Zoom della superficie.</b> Nella vista del pianeta usa la rotellina o i pulsanti + e − per ingrandire, trascina per spostarti e premi «Intero» per tornare alla vista completa.</p>
       <p><b>Schede di dettaglio.</b> Il piccolo pulsante <b>i</b> su navi del cantiere, carte in mano e al mercato, carte speciali e potenziamenti (oppure un clic sul nome o sull'immagine della nave) apre una scheda grande con tutti i dettagli: statistiche, turni di varo, caratteristiche, capacità speciali, costo confrontato con le tue risorse e requisiti. Si chiude con la ×, con Esc o cliccando fuori.</p>
+      <p><b>Account e verifica in due passaggi.</b> Si gioca con un account: le partite restano legate a te e le ritrovi in «Le tue partite» da qualsiasi computer o telefono. Dal pulsante <b>Sicurezza</b> nella schermata iniziale puoi attivare la verifica in due passaggi: inquadri un codice QR con un'app di autenticazione (Google Authenticator, Authy...) e da quel momento, dopo la password, serve anche il codice a 6 cifre che l'app cambia ogni 30 secondi. Conserva gli 8 <b>codici di recupero</b>: ognuno ti fa entrare una volta se perdi il telefono.</p>
       <p><b>Salva ed esci.</b> Il pulsante «Salva ed esci» in alto salva la partita sul server (una partita salvata non scade) e ti dà una <b>chiave di ripresa</b> di 8 caratteri. Nella schermata iniziale, in «Le tue partite», trovi le partite di questo browser con il pulsante <b>Riprendi</b>; da un altro computer o telefono scrivi la chiave in «Riprendi con la chiave di ripresa». In una partita con altri giocatori umani gli altri possono continuare: quando tocca a te l'host può saltare il tuo turno.</p>
       <p><b>Risorse.</b> Crediti e scienza non hanno limite; metalli, energia, cibo, acqua e terre rare sono limitati dallo stoccaggio. Se l'energia va sotto zero c'è un blackout e la produzione si dimezza.</p>
       <p><b>Carte.</b> Ogni fazione parte con un mazzo base e due carte esclusive. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocare la carta. Con la scienza puoi anche comprare nuove carte dal pulsante «Carte».</p>
@@ -229,6 +234,10 @@
 
 <section id="saveDone" class="overlay hidden" role="dialog" aria-modal="true">
   <div class="modal savem" id="saveBox"></div>
+</section>
+
+<section id="security" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal au-sec" id="secBox"></div>
 </section>
 
 <section id="info" class="overlay hidden" role="dialog" aria-modal="true">
@@ -251,6 +260,7 @@
 
 <script src="/shared/data.js"></script>
 <script src="/shared/rules.js"></script>
+<script src="/shared/qr.js"></script>
 <script src="/music.js"></script>
 <script src="/sfx.js"></script>
 <script src="/draw.js"></script>

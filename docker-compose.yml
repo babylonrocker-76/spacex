@@ -7,6 +7,11 @@ services:
       - "8080:8080"
     volumes:
       - partite:/data
+    environment:
+      # AUTH: "0"            # disattiva gli account (solo in rete locale)
+      # ALLOW_SIGNUP: "0"    # chiude le registrazioni
+      # REQUIRE_2FA: "1"     # verifica in due passaggi obbligatoria
+      SESSION_DAYS: "30"
     restart: unless-stopped
 volumes:
   partite:
