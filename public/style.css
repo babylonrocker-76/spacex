@@ -1134,3 +1134,20 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .infom .reqs li{display:flex;gap:8px;align-items:center}
 .infom .reqs li.ok{color:var(--good,#8fe07a)}
 .infom .reqs li.no{color:#ff8a95}
+
+/* ===== partite salvate ===== */
+.saved-box h3{margin:18px 0 8px;font:600 15px "Chakra Petch",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9fc4ff}
+.svrow{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:12px;border:1px solid color-mix(in srgb,var(--fc2) 35%,#22314d);background:linear-gradient(90deg,color-mix(in srgb,var(--fc2) 10%,transparent),rgba(8,12,22,.6))}
+.svrow .svem{flex:0 0 auto;display:grid}
+.svrow .svb{flex:1;min-width:0;display:grid;gap:2px}
+.svrow .svb small{color:var(--mut,#aab6c8);font-size:12px}
+.svrow code,.svkey code{font:700 13px "Chakra Petch",monospace;color:#fff;letter-spacing:.08em}
+#saveDone{z-index:45}
+.savem{width:min(560px,100%);border-color:#2f4670;animation:evIn .2s ease-out}
+.svhead{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.svhead .ic{width:44px;height:44px;color:#8fe07a}
+.svhead h2{margin:2px 0}
+.svkey{display:grid;gap:6px;text-align:center;margin:14px 0;padding:14px;border-radius:14px;border:1px dashed #3a5a8c;background:rgba(111,227,255,.06)}
+.svkey small{color:var(--mut,#aab6c8)}
+.svkey code{font-size:30px;letter-spacing:.18em;color:#7fe3ff}
+.savem .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}

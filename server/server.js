@@ -24,8 +24,8 @@ let saveTimer = null;
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const week = 7 * 24 * 3600 * 1000;
-    for (const [c, g] of games) if (Date.now() - g.touched > week) games.delete(c);
+    // le partite salvate non scadono; le altre restano 30 giorni dall'ultima mossa
+    for (const [c, g] of games) if (!g.saved && Date.now() - g.touched > 30 * 24 * 3600 * 1000) games.delete(c);
     fs.writeFile(SAVE + '.tmp', JSON.stringify([...games.values()]), err => {
       if (!err) fs.rename(SAVE + '.tmp', SAVE, () => {});
     });
@@ -47,6 +47,8 @@ function readBody(req) {
 }
 const newCode = () => { let c; do { c = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join(''); } while (games.has(c)); return c; };
 const newToken = () => crypto.randomBytes(16).toString('hex');
+// chiave di ripresa: corta, da scrivere a mano su un altro computer (es. K7QX-M2PA)
+const newKey = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let k; do { k = Array.from({ length: 8 }, () => A[crypto.randomInt(32)]).join(''); k = k.slice(0, 4) + '-' + k.slice(4); } while ([...games.values()].some(g => g.seats.some(x => x.rkey === k))); return k; };
 const cleanName = n => String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || 'Comandante';
 function seatOf(g, token) { return g.seats.findIndex(s => s.token === token); }
 
@@ -100,6 +102,15 @@ async function api(req, res, url) {
     scheduleSave();
     return send(res, 200, { code, token });
   }
+  if (url.pathname === '/api/resume') {
+    const k = String(body.key || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const key = k.slice(0, 4) + '-' + k.slice(4, 8);
+    for (const g of games.values()) {
+      const seat = g.seats.find(x => x.rkey === key);
+      if (seat) return send(res, 200, { code: g.code, token: seat.token });
+    }
+    return send(res, 404, { error: 'Chiave di ripresa non valida o partita non più disponibile.' });
+  }
   const g = games.get(String(body.code || '').toUpperCase());
   if (!g) return send(res, 404, { error: 'Partita non trovata. Controlla il codice.' });
 
@@ -118,6 +129,15 @@ async function api(req, res, url) {
   const s = seatOf(g, body.token);
   if (s < 0) return send(res, 403, { error: 'Non fai parte di questa partita.' });
   const isHost = !!g.seats[s].host;
+
+  if (url.pathname === '/api/save') {
+    const seat = g.seats[s];
+    if (!seat.rkey) seat.rkey = newKey();
+    g.saved = true; g.savedAt = Date.now();
+    if (g.phase === 'play') E.log(g, `${seat.name} ha salvato la partita.`);
+    broadcast(g);
+    return send(res, 200, { ok: true, key: seat.rkey, savedAt: g.savedAt });
+  }
 
   if (url.pathname === '/api/lobby') {
     if (g.phase !== 'lobby') return send(res, 400, { error: 'La partita è già iniziata.' });

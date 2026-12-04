@@ -66,6 +66,72 @@
   };
   $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnJoin').click(); });
 
+  // ---------- partite salvate (su questo browser) ----------
+  const loadSaves = () => { try { return JSON.parse(localStorage.getItem('dp-saves') || '[]'); } catch (e) { return []; } };
+  const storeSaves = list => { try { localStorage.setItem('dp-saves', JSON.stringify(list.slice(0, 12))); } catch (e) { /* ignora */ } };
+  function recordGame(v, extra) {
+    if (!sess || !v || !v.seats || v.you === undefined || v.you < 0) return;
+    const list = loadSaves();
+    const old = list.find(x => x.code === sess.code) || {};
+    const me0 = v.seats[v.you];
+    const e = Object.assign({}, old, { code: sess.code, token: sess.token, name: me0.name, fid: me0.fid, phase: v.phase, turn: v.turn || 0, opts: v.opts, others: v.seats.filter((x, i) => i !== v.you).map(x => x.name), last: Date.now(), key: v.rkey || old.key || null, saved: !!v.saved, winner: v.winner }, extra || {});
+    const sig = JSON.stringify([e.phase, e.turn, e.key, e.saved, e.winner]);
+    if (old.sig === sig && Date.now() - (old.last || 0) < 60000) return;
+    e.sig = sig;
+    storeSaves([e, ...list.filter(x => x.code !== sess.code)]);
+  }
+  const fmtDate = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function renderSaves() {
+    const list = loadSaves().filter(x => x.winner === null || x.winner === undefined);
+    if (!list.length) { $('#savedBox').innerHTML = ''; return; }
+    $('#savedBox').innerHTML = `<h3>Le tue partite</h3>` + list.map(x => {
+      const f = D.FACTIONS[x.fid] || D.FACTIONS[0];
+      const gal = x.opts && D.GALAXY[x.opts.size] ? 'galassia ' + D.GALAXY[x.opts.size].n.toLowerCase() : '';
+      const vic = x.opts && x.opts.victory === 'annihil' ? 'annientamento' : '';
+      return `<div class="svrow" style="--fc2:${f.color}"><span class="svem">${G.emblem(x.fid, 30)}</span><span class="svb"><b>${esc(x.name)} · ${esc(f.name)}</b><small>${x.phase === 'lobby' ? 'Sala d\'attesa' : 'Turno ' + x.turn}${gal ? ' · ' + gal : ''}${vic ? ' · ' + vic : ''}${x.others && x.others.length ? ' · con ' + esc(x.others.join(', ')) : ''}</small><small>${x.saved ? 'Salvata' : 'Giocata'} il ${fmtDate(x.savedAt || x.last)}${x.key ? ` · chiave <code>${esc(x.key)}</code>` : ''}</small></span><button class="small primary" data-resume="${x.code}">Riprendi</button><button class="small ghost" data-forget="${x.code}" title="Togli dall'elenco (la partita resta sul server)">✕</button></div>`;
+    }).join('');
+    $('#savedBox').querySelectorAll('[data-resume]').forEach(b => b.onclick = () => resumeGame(loadSaves().find(x => x.code === b.dataset.resume)));
+    $('#savedBox').querySelectorAll('[data-forget]').forEach(b => b.onclick = () => { storeSaves(loadSaves().filter(x => x.code !== b.dataset.forget)); renderSaves(); });
+  }
+  async function resumeGame(x) {
+    if (!x) return;
+    try {
+      const r = await post('/api/join', { code: x.code, token: x.token, name: x.name });
+      sess = { code: r.code, token: r.token }; saveSess(); ui.placed = false; connect();
+    } catch (e) {
+      toast('Questa partita non è più disponibile sul server.', true);
+      storeSaves(loadSaves().filter(y => y.code !== x.code)); renderSaves();
+    }
+  }
+  $('#btnResume').onclick = async () => {
+    const key = $('#resumeKey').value.trim();
+    if (!key) return toast('Inserisci la chiave di ripresa (8 caratteri).', true);
+    try { const r = await post('/api/resume', { key }); sess = { code: r.code, token: r.token }; saveSess(); ui.placed = false; connect(); } catch (e) { toast(e.message, true); }
+  };
+  $('#resumeKey').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnResume').click(); });
+  function leaveToHome() {
+    if (es) es.close(); es = null; sess = null; saveSess(); V = null;
+    history.replaceState(null, '', '#');
+    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
+    show('home'); renderSaves();
+  }
+  $('#btnSave').onclick = async () => {
+    try {
+      const r = await post('/api/save', { code: sess.code, token: sess.token });
+      recordGame(V, { key: r.key, saved: true, savedAt: r.savedAt });
+      const multi = V.seats.filter(x => !x.ai).length > 1;
+      $('#saveBox').innerHTML = `<div class="svhead">${IC('check')}<div><small class="eyebrow">Turno ${V.turn}</small><h2>Partita salvata</h2></div></div>
+        <p>La partita resta sul server e non scade. Su questo browser la trovi nella schermata iniziale, in «Le tue partite», con il pulsante <b>Riprendi</b>.</p>
+        <div class="svkey"><small>Chiave di ripresa per continuare da un altro computer o telefono</small><code>${esc(r.key)}</code></div>
+        ${multi ? '<p class="hint">Gli altri giocatori possono continuare: quando tocca a te, l\'host può saltare il tuo turno. Rientrando riprendi il tuo posto.</p>' : '<p class="hint">Le fazioni dell\'intelligenza artificiale aspettano il tuo ritorno.</p>'}
+        <div class="actions"><button class="primary big" id="svExit">Esci alla schermata iniziale</button><button class="big" id="svStay">Continua a giocare</button></div>`;
+      $('#saveDone').classList.remove('hidden');
+      $('#svExit').onclick = leaveToHome;
+      $('#svStay').onclick = () => $('#saveDone').classList.add('hidden');
+    } catch (e) { toast(e.message, true); }
+  };
+  renderSaves();
+
   // ---------- lobby ----------
   function lobbyCall(action, extra) { return post('/api/lobby', { code: sess.code, token: sess.token, action, ...extra }).catch(e => toast(e.message, true)); }
   // navi grandi disegnate al volo per home e lobby
@@ -154,6 +220,7 @@
     }
     V = v;
     ui.prev = new Map((V.units || []).map(u => [u.id, [u.q, u.r]]));
+    recordGame(v);
     if (V.phase === 'lobby') return renderLobby();
     show('game');
     if (prevPhase === 'lobby' || !ui.placed) { requestAnimationFrame(() => { centerOn(me().capital, 0.95); }); ui.placed = true; }

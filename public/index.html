@@ -39,6 +39,12 @@
         <button id="btnJoin" class="big">Unisciti</button>
       </div>
       <p class="hint">Chi crea la partita riceve un codice di 5 lettere da condividere. I posti liberi possono essere presi dall'intelligenza artificiale.</p>
+      <div id="savedBox" class="saved-box"></div>
+      <div class="or"><span>oppure riprendi con la chiave di ripresa</span></div>
+      <div class="join-row">
+        <input id="resumeKey" maxlength="9" placeholder="XXXX-XXXX" aria-label="Chiave di ripresa">
+        <button id="btnResume" class="big">Riprendi</button>
+      </div>
     </div>
   </div>
 </section>
@@ -90,6 +96,7 @@
         </div></span>
       <button id="btnEvents" title="Rivedi gli ultimi combattimenti e bottini">Rapporti</button>
       <button id="btnRules">Regole</button>
+      <button id="btnSave" title="Salva la partita e torna alla schermata iniziale">Salva ed esci</button>
       <button id="btnEnd" class="primary">Fine turno</button>
     </div>
   </header>
@@ -210,6 +217,7 @@
       <p><b>Navi in orbita.</b> Le navi armate ferme sopra un pianeta aiutano senza consumare azioni né passi. Quando una tua nave attacca una colonia, le altre tue navi nello stesso esagono aggiungono il loro fuoco (fino a +10) e alzano il contrattacco subito dalla colonia; durante un'invasione danno «Appoggio dall'orbita». Sopra una tua colonia invece le tue navi la difendono (fino a +5 difesa e fino a +6 alla guarnigione) e ricevono a loro volta la «Copertura planetaria» (fino a +4 difesa).</p>
       <p><b>Zoom della superficie.</b> Nella vista del pianeta usa la rotellina o i pulsanti + e − per ingrandire, trascina per spostarti e premi «Intero» per tornare alla vista completa.</p>
       <p><b>Schede di dettaglio.</b> Il piccolo pulsante <b>i</b> su navi del cantiere, carte in mano e al mercato, carte speciali e potenziamenti (oppure un clic sul nome o sull'immagine della nave) apre una scheda grande con tutti i dettagli: statistiche, turni di varo, caratteristiche, capacità speciali, costo confrontato con le tue risorse e requisiti. Si chiude con la ×, con Esc o cliccando fuori.</p>
+      <p><b>Salva ed esci.</b> Il pulsante «Salva ed esci» in alto salva la partita sul server (una partita salvata non scade) e ti dà una <b>chiave di ripresa</b> di 8 caratteri. Nella schermata iniziale, in «Le tue partite», trovi le partite di questo browser con il pulsante <b>Riprendi</b>; da un altro computer o telefono scrivi la chiave in «Riprendi con la chiave di ripresa». In una partita con altri giocatori umani gli altri possono continuare: quando tocca a te l'host può saltare il tuo turno.</p>
       <p><b>Risorse.</b> Crediti e scienza non hanno limite; metalli, energia, cibo, acqua e terre rare sono limitati dallo stoccaggio. Se l'energia va sotto zero c'è un blackout e la produzione si dimezza.</p>
       <p><b>Carte.</b> Ogni fazione parte con un mazzo base e due carte esclusive. Alcune carte agiscono sulla nave o sull'esagono selezionato: selezionali prima di giocare la carta. Con la scienza puoi anche comprare nuove carte dal pulsante «Carte».</p>
       <p><b>Carte speciali.</b> Oltre al mazzo ci sono 26 carte speciali (comuni, rare e leggendarie) che si equipaggiano dal pulsante «Speciali»: moduli per le navi, protocolli per le colonie e dottrine per tutto l'impero. Si ottengono dai relitti, dalle rovine aliene, distruggendo i nidi o dal laboratorio prototipi (8 terre rare e 15 scienza).</p>
@@ -217,6 +225,10 @@
       <p><b>Conquista.</b> Una nave da guerra che porta a zero l'integrità di una colonia nemica la conquista con tutti i suoi edifici. In alternativa puoi invaderla con le forze di terra, senza doverla distruggere prima.</p>
     </div>
   </div>
+</section>
+
+<section id="saveDone" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal savem" id="saveBox"></div>
 </section>
 
 <section id="info" class="overlay hidden" role="dialog" aria-modal="true">

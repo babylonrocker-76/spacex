@@ -82,6 +82,16 @@ Per giocare fuori dalla rete di casa esponi la porta 8080 o usa un reverse proxy
    La partita in corso mostra la modalità accanto al numero del turno.
 6. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
 
+### Salvare e riprendere una partita
+
+- In partita, il pulsante **Salva ed esci** in alto salva la partita sul server e mostra la tua **chiave di ripresa** (8 caratteri, per esempio `K7QX-M2PA`). Puoi uscire alla schermata iniziale o continuare a giocare.
+- Una partita salvata **non scade**. Le altre restano sul server per 30 giorni dall'ultima mossa.
+- Nella schermata iniziale, il riquadro **Le tue partite** elenca le partite giocate da questo browser, con turno, galassia, avversari e chiave: premi **Riprendi**. La ✕ toglie una partita solo dall'elenco.
+- Da un altro computer o telefono scrivi la chiave in **Riprendi con la chiave di ripresa**: rientri nel tuo posto, con la tua fazione.
+- In una partita con altri giocatori umani gli altri possono continuare: quando tocca a te l'host può saltare il tuo turno. Le fazioni dell'IA aspettano il tuo ritorno.
+
+![Partita salvata](docs/screenshots/29-partita-salvata.jpg)
+
 Per compensare chi gioca dopo, ogni posto parte con **4 crediti in più** del precedente (60, 64, 68, 72).
 
 ## 3. Le fazioni

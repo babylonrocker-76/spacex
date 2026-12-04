@@ -1902,7 +1902,7 @@ function aliensTurn(g) {
 
 // ---------- vista per un giocatore ----------
 function viewFor(g, s) {
-  const base = { code: g.code, opts: g.opts || { victory: 'std', size: 'm' }, radius: g.radius || 9, phase: g.phase, seats: g.seats.map(x => ({ name: x.name, fid: x.fid, ai: x.ai, host: !!x.host, online: !!x.online })), you: s, ver: g.ver };
+  const base = { saved: !!g.saved, savedAt: g.savedAt || null, rkey: (g.seats[s] && g.seats[s].rkey) || null, code: g.code, opts: g.opts || { victory: 'std', size: 'm' }, radius: g.radius || 9, phase: g.phase, seats: g.seats.map(x => ({ name: x.name, fid: x.fid, ai: x.ai, host: !!x.host, online: !!x.online })), you: s, ver: g.ver };
   if (g.phase === 'lobby') return base;
   const pl = g.players[s];
   const vis = s >= 0 ? visibleSet(g, s) : new Set(Object.keys(g.hexes));
