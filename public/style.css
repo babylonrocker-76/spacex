@@ -1297,3 +1297,23 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .coach{top:auto;bottom:16px}
 @media (max-width:1750px){.top-actions{gap:5px}.top-actions button{padding:7px 10px;font-size:13px;min-height:36px}.turninfo .vmode{display:none}.brand b{white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}}
 @media (max-width:560px){.dtrade{grid-template-columns:1fr}}
+/* bilancio del pianeta */
+.bal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.bal.compact{grid-template-columns:1fr;gap:4px}
+.balr{display:grid;grid-template-columns:22px 1fr auto;grid-template-rows:auto auto;align-items:center;column-gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);border-left:3px solid var(--rc);background:rgba(255,255,255,.03)}
+.balr .ri{grid-row:1/3}.balr .ri .ic{width:18px;height:18px}
+.balr .baln{font:600 13px "Chakra Petch",sans-serif}
+.balr .balv{grid-column:2;grid-row:2;color:var(--mut);font-size:12px}
+.balr .balnet{grid-column:3;grid-row:1/3;font:700 16px "Chakra Petch",sans-serif;color:var(--good)}
+.balr.tight .balnet{color:#ffc23d}
+.balr.short{border-color:rgba(255,95,109,.6);background:rgba(255,95,109,.08)}
+.balr.short .balnet{color:var(--bad);font-size:13px}
+.bal.compact .balr{padding:5px 8px}
+.baloff{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,95,109,.6);background:rgba(255,95,109,.08);margin-bottom:10px;color:#ffd0d5}
+.baloff>.ic{width:20px;height:20px;color:var(--bad);flex:none;margin-top:2px}
+.baloff>div{display:grid;gap:3px}.baloff span{font-size:13.5px}.baloff small{color:var(--mut);font-size:12px}
+.bnote.bad{color:#ffc2c8;background:rgba(255,95,109,.08);border:1px solid rgba(255,95,109,.5);border-radius:8px;padding:8px 10px}
+@media (max-width:700px){.bal{grid-template-columns:1fr}}
+.balr .balnet small{display:block;font:600 11px "Chakra Petch",sans-serif;color:var(--bad);text-align:right}
+.balr.short .balnet{font-size:16px;color:#ffc2c8}
+.offb{font:600 11px "Chakra Petch",sans-serif;font-style:normal;color:#ff8a96;border:1px solid rgba(255,95,109,.5);border-radius:99px;padding:1px 7px;margin-left:4px}

@@ -7,23 +7,81 @@
 
   R.faction = pl => D.FACTIONS[pl.fid];
 
+  // Bilancio per pianeta: energia, cibo e acqua non arrivano da altre colonie.
+  // Se un pianeta va in deficit, si spengono gli edifici che consumano quella risorsa,
+  // nell'ordine di R.OFF_GROUPS (prima ricerca e antenne, per ultimi cibo e acqua),
+  // e nello stesso gruppo prima quello che consuma di più. Il modulo di comando non si spegne mai.
+  R.BAL = ['en', 'food', 'water'];
+  R.OFF_GROUPS = ['Ricerca', 'Riceventi', 'Stabilimenti', 'Fabbriche', 'Estrazione', 'Stoccaggio', 'Difesa', 'Cibo', 'Acqua'];
+  const offGroup = (bid) => { const b = D.BUILD[bid]; if (b.prod && b.prod.water) return 'Acqua'; return b.cat; };
+  R.offRank = bid => { const i = R.OFF_GROUPS.indexOf(offGroup(bid)); return i < 0 ? 0 : i; };
+  // produzione e consumi di un singolo edificio
+  R.buildingFlow = (p, t, fac) => {
+    const b = D.BUILD[t.b], lv = t.lv || 1, lm = D.LV_MULT[lv];
+    const prod = {}, use = {};
+    for (const k in b.prod || {}) {
+      let v = b.prod[k] * lm;
+      if (b.bonus && b.bonus === t.t) v *= 2;
+      if (b.r && k === b.r) v *= R.richMult(p.rich[b.r]);
+      if (fac && ['cr', 'met', 'food', 'sci'].includes(k)) v *= D.mod(fac, k);
+      prod[k] = v;
+    }
+    for (const k in b.use || {}) use[k] = (use[k] || 0) + b.use[k];
+    if (b.up) use.en = (use.en || 0) + b.up * D.LV_UP[lv];
+    return { prod, use };
+  };
+  // quali edifici restano spenti per mancanza di energia, cibo o acqua sul pianeta
+  R.planetBalance = (p, fac) => {
+    const items = [];
+    const bal = { en: 0, food: -1, water: 0 }; // i coloni mangiano 1 cibo
+    const prodB = { en: 0, food: 0, water: 0 }, useB = { en: 0, food: 1, water: 0 };
+    (p.tiles || []).forEach((t, i) => {
+      if (!t.b) return;
+      const f = R.buildingFlow(p, t, fac);
+      items.push({ i, b: t.b, ...f });
+      for (const k of R.BAL) { bal[k] += (f.prod[k] || 0) - (f.use[k] || 0); prodB[k] += f.prod[k] || 0; useB[k] += f.use[k] || 0; }
+    });
+    for (const id of (p.col && p.col.mods) || []) for (const k of R.BAL) { const v = (D.SPECIALS[id].fx.prod || {})[k] || 0; bal[k] += v; prodB[k] += v; }
+    const off = new Map(); // indice della zona -> risorsa che manca
+    for (let guard = 0; guard < 200; guard++) {
+      const short = R.BAL.filter(k => bal[k] < -1e-9);
+      if (!short.length) break;
+      const drain = x => short.reduce((n, k) => n + Math.max(0, (x.use[k] || 0) - (x.prod[k] || 0)), 0);
+      const cands = items.filter(x => !off.has(x.i) && x.b !== 'hq' && drain(x) > 0);
+      if (!cands.length) break;
+      cands.sort((a, b) => R.offRank(a.b) - R.offRank(b.b) || drain(b) - drain(a) || b.i - a.i);
+      const x = cands[0];
+      off.set(x.i, short.find(k => (x.use[k] || 0) > (x.prod[k] || 0)));
+      for (const k of R.BAL) { bal[k] -= (x.prod[k] || 0) - (x.use[k] || 0); prodB[k] -= x.prod[k] || 0; useB[k] -= x.use[k] || 0; }
+    }
+    // ripasso: riaccende ciò che ora ci sta (dal più importante), senza mandare nulla in rosso
+    for (const x of items.filter(x => off.has(x.i)).sort((a, b) => R.offRank(b.b) - R.offRank(a.b) || a.i - b.i)) {
+      if (R.BAL.every(k => bal[k] + (x.prod[k] || 0) - (x.use[k] || 0) >= -1e-9)) {
+        off.delete(x.i);
+        for (const k of R.BAL) { bal[k] += (x.prod[k] || 0) - (x.use[k] || 0); prodB[k] += x.prod[k] || 0; useB[k] += x.use[k] || 0; }
+      }
+    }
+    const r1 = v => Math.round(v * 10) / 10;
+    const out = {};
+    for (const k of R.BAL) out[k] = { prod: r1(prodB[k]), use: r1(useB[k]), net: r1(bal[k]) };
+    return { off, bal: out };
+  };
+
   R.colonyStats = (p, fac, ext) => {
     const z = () => ({ cr: 0, met: 0, en: 0, food: 0, water: 0, rare: 0, sci: 0 });
     const prod = z(), use = z();
     let slots = 1, up = 0, store = 0, def = 0, ret = 0, gdef = 0, hpb = 0, silo = 0, ion = false, vis = 2, hand = 0, cp = 0, factories = 0, buildings = 0, levels = 0, port = 0, xeno = false;
     const blv = {};
-    for (const t of p.tiles || []) {
-      if (!t.b) continue;
+    const pb = R.planetBalance(p, fac);
+    (p.tiles || []).forEach((t, i) => {
+      if (!t.b) return;
       const b = D.BUILD[t.b];
       const lv = t.lv || 1, lm = D.LV_MULT[lv];
       buildings++; levels += lv;
+      if (pb.off.has(i)) return; // spento: non produce, non consuma e non dà altri effetti
       blv[t.b] = Math.max(blv[t.b] || 0, lv);
-      for (const k in b.prod || {}) {
-        let v = b.prod[k] * lm;
-        if (b.bonus && b.bonus === t.t) v *= 2;
-        if (b.r && k === b.r) v *= R.richMult(p.rich[b.r]);
-        prod[k] += v;
-      }
+      const f = R.buildingFlow(p, t, fac);
+      for (const k in f.prod) prod[k] += f.prod[k];
       for (const k in b.use || {}) use[k] += b.use[k];
       ret += Math.round((b.ret || 0) * lm); gdef += Math.round((b.gdef || 0) * lm); hpb += Math.round((b.hpb || 0) * lm); silo += Math.round((b.silo || 0) * lm); if (b.ion) ion = true;
       up += Math.round((b.up || 0) * D.LV_UP[lv]); store += Math.round((b.store || 0) * lm); def += Math.round((b.def || 0) * lm); vis += Math.round((b.vis || 0) * (lv > 1 ? 1 + (lv - 1) / 3 : 1));
@@ -32,25 +90,46 @@
       if (t.b === 'factory' || t.b === 'assembly') slots++;
       if (t.b === 'port') port = Math.max(port, lv);
       if (t.b === 'xeno') xeno = true;
-    }
+    });
     for (const id of (p.col && p.col.mods) || []) {
       const fx = D.SPECIALS[id].fx;
       for (const k in fx.prod || {}) prod[k] += fx.prod[k];
       def += fx.def || 0; slots += fx.slots || 0;
     }
     if (fac) {
-      for (const k of ['cr', 'met', 'food', 'sci']) prod[k] *= D.mod(fac, k);
       def *= D.mod(fac, 'def');
       vis += D.mod(fac, 'vision');
     }
     use.food += 1; // i coloni mangiano
     const net = z();
     for (const k in net) net[k] = Math.round(prod[k] - use[k] - (k === 'en' ? up : 0));
+    // energia, cibo e acqua: dopo gli spegnimenti il pianeta non va in rosso per colpa degli arrotondamenti
+    for (const k of R.BAL) if (pb.bal[k].net >= 0) net[k] = Math.max(0, net[k]);
     for (const k in prod) prod[k] = Math.round(prod[k]);
     def = Math.round(def);
     const queue = (p.tiles || []).filter(t => t.c).length;
     const ys = (ext && ext.slots) || 0;
-    return { slots: Math.min(4 + ys, slots + ys), yardSlots: ys, queue, prod, use, up, net, store, def, ret, gdef, silo, ion, hpb, maxhp: 15 + def + hpb, vis, hand, cp, factories, buildings, levels, port, blv, xeno };
+    const off = [...pb.off.entries()].map(([i, k]) => ({ i, b: p.tiles[i].b, k }));
+    return { slots: Math.min(4 + ys, slots + ys), yardSlots: ys, queue, prod, use, up, net, store, def, ret, gdef, silo, ion, hpb, maxhp: 15 + def + hpb, vis, hand, cp, factories, buildings, levels, port, blv, xeno, off, bal: pb.bal };
+  };
+
+  // si può costruire (o potenziare) qui senza spegnere niente? null = sì, altrimenti il motivo
+  // Le costruzioni in coda contano come già finite.
+  R.sustainCheck = (p, fac, tile, bid, lv) => {
+    const after = (p.tiles || []).map(t => (t.c ? { ...t, b: t.c.b, lv: t.c.lv || (t.b === t.c.b ? t.lv : 1) } : { ...t }));
+    const q = { ...p, tiles: after };
+    const base = R.planetBalance(q, fac);
+    const hyp = { ...p, tiles: after.map((t, i) => (i === tile ? { ...t, b: bid, lv: lv || 1 } : t)) };
+    const res = R.planetBalance(hyp, fac);
+    const extra = [...res.off.keys()].filter(i => !base.off.has(i));
+    if (!extra.length) return null;
+    const k = res.off.get(extra[0]);
+    const f = R.buildingFlow(p, { ...after[tile], b: bid, lv: lv || 1 }, fac);
+    const old = lv && lv > 1 ? R.buildingFlow(p, { ...after[tile], b: bid, lv: lv - 1 }, fac) : { prod: {}, use: {} };
+    const need = Math.round(((f.use[k] || 0) - (f.prod[k] || 0) - ((old.use[k] || 0) - (old.prod[k] || 0))) * 10) / 10;
+    const spare = Math.max(0, base.bal[k].net);
+    const fix = { en: 'un campo solare o un\'altra centrale', food: 'una serra idroponica o un biodomo', water: 'un estrattore di ghiaccio o una piattaforma di dissalazione' }[k];
+    return { k, need, spare, msg: `Su ${p.name} non c'è abbastanza ${D.RES_NAME[k].toLowerCase()}: ${lv && lv > 1 ? 'il potenziamento richiede' : D.BUILD[bid].n + ' richiede'} ${need} in più a turno, ma il pianeta ne ha solo ${Math.round(spare * 10) / 10} in avanzo${(p.tiles || []).some(t => t.c) ? ' (contando le costruzioni in corso)' : ''}. Costruisci prima ${fix} su questo pianeta.` };
   };
 
   R.buildCost = (bid, pl) => {

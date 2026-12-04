@@ -210,7 +210,20 @@ Poi muovi le navi, giochi carte, costruisci, ricerchi ed esplori nell'ordine che
 | **Terre rare** | edifici avanzati, potenziamenti, prototipi | stoccaggio |
 | **Scienza** | ricerche, carte del mercato, prototipi | nessuno |
 
-Lo stoccaggio parte da 80 (Modulo di comando) e cresce con magazzini e silos. Se l'**energia va sotto zero** c'è un blackout e la produzione si dimezza: tieni sempre un saldo energetico positivo.
+Lo stoccaggio parte da 80 (Modulo di comando) e cresce con magazzini e silos.
+
+### Bilancio del pianeta: energia, cibo e acqua
+
+Crediti, metalli, terre rare e scienza vanno in un'unica riserva dell'impero. **Energia, cibo e acqua invece si bilanciano pianeta per pianeta**: gli edifici di una colonia possono usare solo quello che si produce su quella colonia. Le scorte dell'impero servono per pagare costruzioni, spedizioni e navi, non per tenere accesi gli edifici.
+
+- **Consumi.** L'energia di mantenimento degli edifici (e dei loro livelli), l'acqua di serre e biodomi, il cibo degli stabilimenti abitativi e 1 cibo per i coloni di ogni colonia.
+- **Nuove costruzioni.** Non puoi costruire o potenziare un edificio se la colonia non ha abbastanza energia, cibo o acqua in avanzo per farlo funzionare. Le costruzioni già in coda contano come finite. Il pannello dell'edificio spiega cosa manca e cosa costruire prima (per esempio un campo solare).
+- **Edifici spenti.** Se il bilancio va in rosso (per esempio perché hai demolito una centrale o una colonia ha perso un edificio in un attacco), si spengono gli edifici che consumano la risorsa che manca, finché il bilancio torna in pari. Un edificio spento non produce, non consuma e non dà nessun effetto (difesa, stoccaggio, cantieri, livello dello spazioporto).
+- **Chi si spegne per primo.** L'ordine è fisso: ricerca, antenne e ripetitori, stabilimenti e borse, fabbriche e spazioporto, estrazione, stoccaggio, difese, poi cibo e acqua per ultimi. Nello stesso gruppo si spegne prima l'edificio che consuma di più. Il Modulo di comando non si spegne mai.
+- **Riaccensione.** Appena il pianeta produce abbastanza (per esempio quando finisci un campo solare) gli edifici tornano in funzione da soli, dal più importante. Il rapporto di inizio turno avvisa quando qualcosa si spegne o si riaccende.
+![Bilancio del pianeta](docs/screenshots/39-bilancio-pianeta.jpg)
+
+- **Dove vederlo.** Nella superficie del pianeta il riquadro **Bilancio del pianeta** mostra produzione, consumi e avanzo di energia, cibo e acqua, con l'elenco degli edifici spenti; sulla mappa della superficie gli edifici spenti hanno un bordo rosso e la scritta «SPENTO». Lo stesso bilancio è nel pannello della colonia e nell'elenco «Le tue colonie».
 
 ## 7. La mappa
 
@@ -858,7 +871,7 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 
 - **Espandi presto:** ogni colonia vale 5 punti e moltiplica la produzione. Usa gli esploratori per trovare mondi ricchi.
 - **Guarda il terreno:** un edificio sul terreno giusto rende il doppio, e un sottosuolo ricco fino a ×2. Il pannello della superficie mette in cima le scelte ideali.
-- **Energia sempre positiva:** il blackout dimezza la produzione.
+- **Ogni pianeta si regge da solo:** prima di laboratori e fabbriche costruisci un campo solare; prima di un biodomo, un estrattore di ghiaccio. Un pianeta oceanico con piattaforme di dissalazione è perfetto per l'agricoltura.
 - **Compra tempo con la diplomazia:** una tregua con il vicino più forte ti lascia crescere in pace per 8 turni; un tributo ben dosato può convincere un'IA indecisa.
 - **Scambia gli avanzi:** se ti avanzano metalli e ti mancano terre rare, proponi uno scambio. L'IA mercante è la più disponibile.
 - **Insegui le reliquie:** una reliquia dei Precursori vale quasi quanto un nido distrutto. Tieni un esploratore pronto.

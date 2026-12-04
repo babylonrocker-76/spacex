@@ -930,7 +930,7 @@
     }).join('') || '<p class="hint">Nessuna nave. Varane una dallo spazioporto di una colonia.</p>';
     const colonies = cols.map(h => {
       const st = R.colonyStats(h.obj, myFac());
-      return `<button class="row" data-a="gocol" data-k="${key(h.q, h.r)}"><img src="${G.bodyURL(h.obj)}" alt=""><span><b>${esc(h.obj.name)}</b><small>${st.buildings} edifici · cantieri ${Math.min(st.queue, st.slots)}/${st.slots}${st.queue ? '' : ' liberi'} · integrità ${h.obj.col.hp}/${st.maxhp}</small></span></button>`;
+      return `<button class="row" data-a="gocol" data-k="${key(h.q, h.r)}"><img src="${G.bodyURL(h.obj)}" alt=""><span><b>${esc(h.obj.name)}</b><small>${st.buildings} edifici${st.off.length ? ` · <em class="noc">${st.off.length} spent${st.off.length === 1 ? 'o' : 'i'}</em>` : ''} · cantieri ${Math.min(st.queue, st.slots)}/${st.slots}${st.queue ? '' : ' liberi'} · integrità ${h.obj.col.hp}/${st.maxhp}</small></span></button>`;
     }).join('');
     return card('La tua flotta', 'fleet', `<div class="rows">${fleet}</div>`) +
       card('Le tue colonie', 'colony', `<div class="rows">${colonies}</div>`) +
@@ -963,6 +963,7 @@
         html += card('La tua colonia', 'colony', `
           <div class="stats">${stat('def', 'Integrità', `${o.col.hp}/${st.maxhp}`, `<span class="bar"><i style="width:${Math.min(100, o.col.hp / st.maxhp * 100)}%"></i></span>`)}${stat('hull', 'Difesa', st.def)}${stat('build', 'Edifici', st.buildings)}${stat('store', 'Stoccaggio', '+' + st.store)}</div>
           <h4>Protocollo coloniale</h4>${(o.col.mods || []).length ? `<div class="tags">${o.col.mods.map(m => `<span class="tag ilink" data-info="sp:${m}" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}: ${esc(D.SPECIALS[m].d)}</span>`).join('')}</div>` : '<p class="hint">Slot libero: equipaggia un protocollo da «Speciali».</p>'}
+          <h4>Bilancio del pianeta</h4>${balHTML(st, true)}
           <h4>Produzione per turno</h4>
           <div class="prod">${D.RES.map(r => `<span class="${st.net[r.k] < 0 ? 'neg' : st.net[r.k] > 0 ? 'pos' : ''}" title="${esc(r.n)}">${resIcon(r.k)}${st.net[r.k] >= 0 ? '+' : ''}${st.net[r.k]}</span>`).join('')}</div>
           <h4>Cantiere ${Math.min(q.length, st.slots)}/${st.slots}</h4>
@@ -1726,7 +1727,7 @@
   const COACH = [
     { t: 'Benvenuto, comandante', h: 'Questa è una partita di prova contro un\'IA <b>facile</b> in una galassia piccola. Ti guido passo per passo: quasi tutti i passi si completano da soli quando fai l\'azione richiesta. Puoi saltare un passo o chiudere il tutorial in qualsiasi momento.' },
     { t: 'La galassia', el: '#btnFit', h: 'La mappa è fatta di <b>settori esagonali</b>. Trascina per spostarti e usa la rotella (o due dita sul telefono) per lo zoom. Il pulsante <b>Galassia</b> mostra tutta la mappa; le zone scure non le hai ancora esplorate.' },
-    { t: 'Le risorse', el: '.hud-res', h: 'Qui vedi le tue risorse: crediti, metalli, energia, cibo, acqua, terre rare e scienza. Il numero piccolo verde o rosso è quanto <b>guadagni o perdi a ogni turno</b>. Se l\'energia va sotto zero c\'è un blackout e la produzione si dimezza.' },
+    { t: 'Le risorse', el: '.hud-res', h: 'Qui vedi le tue risorse: crediti, metalli, energia, cibo, acqua, terre rare e scienza. Il numero piccolo verde o rosso è quanto <b>guadagni o perdi a ogni turno</b>. Energia, cibo e acqua invece si contano <b>pianeta per pianeta</b>: se su una colonia non bastano, lì alcuni edifici si spengono.' },
     { t: 'Seleziona una nave', h: '<b>Clic sinistro</b> sulla tua capitale (il pianeta con la bandierina del tuo colore) per selezionare una nave. Cliccando ancora lo stesso settore passi alla nave successiva. Il clic sinistro non muove mai niente.', check: () => !!ui.selUnit },
     { t: 'Muovi la nave', h: 'Gli esagoni colorati con il puntino sono quelli che la nave raggiunge in questo turno. <b>Clic destro</b> su uno di essi per muoverla (sul telefono: tocco lungo). Un clic destro su un settore lontano imposta una <b>rotta</b> che la nave segue da sola nei turni successivi.', check: () => did.has('move') || did.has('route') },
     { t: 'Apri la superficie', h: '<b>Doppio clic</b> sulla tua capitale: si apre la superficie del pianeta, divisa in zone. Qui costruisci gli edifici.', check: () => !!ui.surf },
@@ -2327,6 +2328,14 @@
   }
 
   // statistiche di una colonia, contando le navi cantiere in orbita
+  // bilancio del pianeta: energia, cibo e acqua devono bastare qui, non arrivano da altre colonie
+  function balHTML(st, compact) {
+    const RN = k => D.RES_NAME[k].toLowerCase();
+    const rows = R.BAL.map(k => { const b = st.bal[k], c = D.RES.find(r => r.k === k).c, short = st.off.some(o => o.k === k);
+      return `<div class="balr ${short ? 'short' : b.net < 1 ? 'tight' : 'ok'}" style="--rc:${c}">${resIcon(k)}<span class="baln">${esc(D.RES_NAME[k])}</span><span class="balv">prod. <b>${fmtN(b.prod)}</b> · cons. <b>${fmtN(b.use)}</b></span><b class="balnet">${(b.net >= 0 ? '+' : '') + fmtN(b.net)}${short ? '<small>non basta</small>' : ''}</b></div>`; }).join('');
+    const off = st.off.length ? `<div class="baloff">${IC('x')}<div><b>${st.off.length === 1 ? '1 edificio spento' : st.off.length + ' edifici spenti'}</b><span>${st.off.map(o => `${esc(D.BUILD[o.b].n)} (manca ${RN(o.k)})`).join(', ')}</span><small>Gli edifici spenti non producono e non danno effetti finché il pianeta non ha abbastanza risorse.</small></div></div>` : '';
+    return `<div class="bal ${compact ? 'compact' : ''}">${rows}</div>${off}`;
+  }
   function colSt(o) {
     const h = Object.values(V.hexes).find(x => x.obj === o);
     const n = h ? V.units.filter(u => u.s === o.owner && u.q === h.q && u.r === h.r && D.SHIPS[u.type] && D.SHIPS[u.type].yard).length : 0;
@@ -2362,7 +2371,7 @@
       const have = Math.floor(p.res[r.k] || 0), capped = D.CAPPED.includes(r.k);
       return `<div class="ssr ${net > 0 ? 'pos' : net < 0 ? 'neg' : 'zero'}" style="--rc:${r.c}"><div class="ssr-h">${resIcon(r.k)}<span>${esc(r.n)}</span></div><b>${net > 0 ? '+' : ''}${net}<small>/turno</small></b><small>prod. ${st.prod[r.k]} · cons. ${use}</small><small class="have">scorte ${have}${capped ? ` / ${p.totals.store}` : ''}</small></div>`;
     }).join('');
-    $('#surfStats').innerHTML = `<div class="ss-tiles">${tiles}</div><div class="ss-res-title">Produzione di questa colonia, al netto dei consumi</div><div class="ss-res">${res}</div>`;
+    $('#surfStats').innerHTML = `<div class="ss-tiles">${tiles}</div><div class="ss-res-title">Bilancio del pianeta: energia, cibo e acqua devono bastare qui</div>${balHTML(st)}<div class="ss-res-title">Produzione di questa colonia, al netto dei consumi</div><div class="ss-res">${res}</div>`;
     drawSurface();
     renderSurfPanel();
   }
@@ -2386,12 +2395,21 @@
     g.addColorStop(0, G.shade(pt.col[1], -0.3)); g.addColorStop(1, '#03050a');
     sctx.fillStyle = g; sctx.fillRect(0, 0, SW, SH);
     const pos = t => [sLayout.cx + s * SQ3 * (t.q + t.r / 2), sLayout.cy + s * 1.5 * t.r];
-    const col = myFac().color;
+    const col = myFac().color, offL = colSt(o).off;
     o.tiles.forEach((t, i) => {
       const [x, y] = pos(t);
       if (t.rev) {
         G.drawTerrain(sctx, x, y, s - 1.5, t.t, o.seed + i * 97, o.ptype);
         if (t.b) G.drawBuilding(sctx, t.b, x, y + s * 0.08, s * 0.95, col);
+        const offB = t.b && offL.find(z => z.i === i);
+        if (offB) {
+          G.hexPath(sctx, x, y, s - 2); sctx.fillStyle = 'rgba(5,8,15,.55)'; sctx.fill();
+          sctx.strokeStyle = 'rgba(255,95,109,.9)'; sctx.lineWidth = 2; sctx.setLineDash([5, 4]); G.hexPath(sctx, x, y, s - 5); sctx.stroke(); sctx.setLineDash([]);
+          const fs = Math.max(10, Math.round(s * 0.16));
+          sctx.fillStyle = 'rgba(40,8,14,.9)'; sctx.beginPath(); sctx.roundRect(x - s * 0.44, y - s * 0.12, s * 0.88, fs * 1.6, 5); sctx.fill();
+          sctx.fillStyle = '#ff8a96'; sctx.font = `700 ${fs}px "Chakra Petch", sans-serif`; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+          sctx.fillText('SPENTO', x, y - s * 0.12 + fs * 0.8); sctx.textBaseline = 'alphabetic';
+        }
         if (t.b && (t.lv || 1) > 1) {
           const lx = x + s * 0.42, ly = y - s * 0.5, lr = Math.max(8, s * 0.17);
           sctx.fillStyle = t.lv >= 3 ? '#ffc23d' : '#7ff0ff'; sctx.beginPath(); sctx.arc(lx, ly, lr, 0, TAU); sctx.fill();
@@ -2463,7 +2481,7 @@
     else if (b.on && b.on.includes(t.t)) badge = `<span class="bbadge good">${IC('check')}Adatto a questa zona</span>`;
     let html = `<article class="bc ${mode} ${mode === 'opt' && !unlocked ? 'locked' : ''} ${ideal ? 'ideal' : ''}">
       <header><img src="${G.buildingURL(bid, col)}" alt=""><div><h4>${esc(b.n)}${lv > 1 || (mode === 'built' && b.lv) ? ` <span class="lvb l${lv}">liv. ${ROMAN[lv]}</span>` : ''}</h4><p class="bk">${esc(b.cat)}${mode === 'opt' ? ` · ${IC('hourglass')} ${time} turn${time === 1 ? 'o' : 'i'} di lavoro` : ''}</p></div>${badge}</header>
-      <p class="bd">${esc(b.d || '')}</p><div class="bfx">`;
+      <p class="bd">${esc(b.d || '')}</p>${(() => { if (mode !== 'built') return ''; const z = colSt(o).off.find(x => x.i === o.tiles.indexOf(t)); return z ? `<p class="bnote bad">${IC('x')} <b>Spento:</b> su questo pianeta manca ${esc(D.RES_NAME[z.k].toLowerCase())}. Non produce e non consuma finché il bilancio non torna in pari: costruisci qui ${z.k === 'en' ? 'un campo solare o un\'altra centrale' : z.k === 'food' ? 'una serra o un biodomo' : 'un estrattore di ghiaccio o una piattaforma di dissalazione'}.</p>` : ''; })()}<div class="bfx">`;
     if (ef.prod.length) html += `<div class="bfg"><label>${mode === 'built' ? 'Produce qui' : 'Produrrebbe qui'} ogni turno</label><div class="rchips">${ef.prod.map(x => rchipH(x.k, x.v, null, x.why)).join('')}</div></div>`;
     if (ef.use.length) html += `<div class="bfg"><label>Consuma ogni turno</label><div class="rchips">${ef.use.map(x => rchipH(x.k, x.v, x.label)).join('')}</div></div>`;
     else if (ef.prod.length) html += `<div class="bfg"><label>Consuma ogni turno</label><div class="rchips"><span class="rchip zero"><b>Niente</b><small>nessun consumo</small></span></div></div>`;
@@ -2491,6 +2509,7 @@
       else if (ctx.ordLeft <= 0) { label = 'Prossimo turno'; reason = 'Hai già usato tutti gli ordini di questa colonia per questo turno.'; }
       else if (ctx.st.queue >= D.MAX_QUEUE) { label = 'Coda piena'; reason = `La coda accetta al massimo ${D.MAX_QUEUE} edifici.`; }
       else if (missing.length) { label = 'Costruisci'; reason = 'Risorse insufficienti: ' + missing.map(k => `mancano ${cost[k] - Math.floor(p.res[k] || 0)} ${D.RES_NAME[k].toLowerCase()}`).join(', ') + '.'; }
+      else if (R.sustainCheck(o, myFac(), o.tiles.indexOf(t), bid)) { label = 'Costruisci'; reason = R.sustainCheck(o, myFac(), o.tiles.indexOf(t), bid).msg; }
       else {
         dis = false;
         const queued = ctx.st.queue >= ctx.st.slots;
@@ -2526,6 +2545,7 @@
     else if (ordLeft <= 0) reason = 'Hai già usato tutti gli ordini di questa colonia per questo turno.';
     else if (st.queue >= D.MAX_QUEUE) reason = `La coda accetta al massimo ${D.MAX_QUEUE} lavori.`;
     else if (missing.length) reason = 'Risorse insufficienti: ' + missing.map(k => `mancano ${cost[k] - Math.floor(p.res[k] || 0)} ${D.RES_NAME[k].toLowerCase()}`).join(', ') + '.';
+    else if (R.sustainCheck(o, myFac(), o.tiles.indexOf(t), t.b, nl)) reason = R.sustainCheck(o, myFac(), o.tiles.indexOf(t), t.b, nl).msg;
     else { dis = false; reason = `L'edificio continua a produrre durante i lavori · ${time} turn${time === 1 ? 'o' : 'i'}.`; }
     return `<div class="lvcard"><div class="lvh">${IC('up')}<b>Potenzia al livello ${ROMAN[nl]}</b><span class="lvsteps">${[1, 2, 3].map(i => `<i class="${i <= lv ? 'on' : i === nl ? 'nx' : ''}">${ROMAN[i]}</i>`).join('')}</span></div>
       <div class="bfg"><label>Guadagno ogni turno</label><div class="rchips">${gains.map(x => rchipH(x.k, x.v)).join('')}${upd ? rchipH('en', -upd, 'Manutenzione') : ''}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}${!gains.length && !extra.length ? '<span class="rchip zero"><b>—</b></span>' : ''}</div></div>
@@ -2566,15 +2586,17 @@
     let html = '';
     if (!t) {
       const groups = {};
-      o.tiles.forEach(x => { if (x.b) (groups[x.b] = groups[x.b] || []).push(x); });
+      const offI = new Set(st.off.map(z => z.i));
+      o.tiles.forEach((x, i) => { if (x.b) (groups[x.b] = groups[x.b] || []).push(x); });
       const rows = Object.keys(groups).map(bid => {
         const tot = {};
-        for (const x of groups[bid]) { const ef = bEffects(bid, x.t, o, x.lv || 1); for (const e of [...ef.prod, ...ef.use]) tot[e.k] = (tot[e.k] || 0) + e.v; }
+        const nOff = groups[bid].filter(x => offI.has(o.tiles.indexOf(x))).length;
+        for (const x of groups[bid]) { if (offI.has(o.tiles.indexOf(x))) continue; const ef = bEffects(bid, x.t, o, x.lv || 1); for (const e of [...ef.prod, ...ef.use]) tot[e.k] = (tot[e.k] || 0) + e.v; }
         const b = D.BUILD[bid], extra = [];
         if (b.store) extra.push(`+${groups[bid].reduce((n, x) => n + Math.round(b.store * D.LV_MULT[x.lv || 1]), 0)} capacità`);
         if (b.def) extra.push(`+${Math.round(groups[bid].reduce((n, x) => n + Math.round(b.def * D.LV_MULT[x.lv || 1]), 0) * D.mod(myFac(), 'def'))} difesa`);
         const lvs = groups[bid].map(x => x.lv || 1).filter(l => l > 1);
-        return `<div class="prow"><img src="${G.buildingURL(bid, col)}" alt=""><div><b>${esc(b.n)} <span class="cnt">×${groups[bid].length}</span>${lvs.length ? ` <span class="lvb l${Math.max(...lvs)}">liv. ${lvs.map(l => ROMAN[l]).join(' ')}</span>` : ''}</b><div class="rchips sm">${Object.keys(tot).filter(k => Math.round(tot[k] * 10)).map(k => rchipH(k, tot[k])).join('')}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}</div></div></div>`;
+        return `<div class="prow"><img src="${G.buildingURL(bid, col)}" alt=""><div><b>${esc(b.n)} <span class="cnt">×${groups[bid].length}</span>${nOff ? ` <em class="offb">${nOff} spent${nOff === 1 ? 'o' : 'i'}</em>` : ''}${lvs.length ? ` <span class="lvb l${Math.max(...lvs)}">liv. ${lvs.map(l => ROMAN[l]).join(' ')}</span>` : ''}</b><div class="rchips sm">${Object.keys(tot).filter(k => Math.round(tot[k] * 10)).map(k => rchipH(k, tot[k])).join('')}${extra.map(e => `<span class="rchip fx"><b>${esc(e)}</b></span>`).join('')}</div></div></div>`;
       }).join('');
       const terrs = {};
       o.tiles.forEach(x => { if (x.rev) { const r = terrs[x.t] = terrs[x.t] || { n: 0, free: 0 }; r.n++; if (!x.b && !x.c && Object.keys(D.BUILD).some(b => D.canBuildOn(b, x.t, o.ptype))) r.free++; } });

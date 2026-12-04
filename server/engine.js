@@ -539,16 +539,30 @@ function collectIncome(g, s, mult) {
   const pl = g.players[s];
   const tot = playerTotals(g, s);
   const net = tot.net;
-  let blackout = false;
-  if (pl.res.en + net.en < 0) blackout = true;
+  // energia, cibo e acqua si bilanciano pianeta per pianeta (edifici spenti, vedi R.planetBalance):
+  // qui arrivano solo le eccedenze delle colonie
   for (const k in net) {
     let v = net[k];
-    if (blackout && v > 0 && k !== 'en') v = Math.floor(v / 2);
     if (v > 0) v = Math.round(v * (mult || 1));
     pl.res[k] = Math.max(0, pl.res[k] + v);
     if (D.CAPPED.includes(k)) pl.res[k] = Math.min(tot.store, pl.res[k]);
   }
-  if (blackout) log(g, `${g.seats[s].name}: blackout energetico, produzione dimezzata.`, s);
+  // avvisa quando su un pianeta si spengono o si riaccendono edifici
+  const fac = R.faction(pl);
+  for (const h of tot.colonies) {
+    const st = R.colonyStats(h.obj, fac);
+    const sig = st.off.map(o => o.i).join(',');
+    const old = h.obj.col.offSig || '';
+    if (sig !== old) {
+      const was = old ? old.split(',').map(Number) : [];
+      const now = st.off.filter(o => !was.includes(o.i));
+      const back = was.filter(i => !st.off.some(o => o.i === i) && h.obj.tiles[i] && h.obj.tiles[i].b);
+      const RN = k => D.RES_NAME[k].toLowerCase();
+      if (now.length) report(g, s, `Su ${h.obj.name} si ${now.length === 1 ? 'è spento' : 'sono spenti'} ${now.map(o => `${D.BUILD[o.b].n} (manca ${RN(o.k)})`).join(', ')}. Produci più ${[...new Set(now.map(o => RN(o.k)))].join(' e ')} su quel pianeta.`);
+      if (back.length) report(g, s, `Su ${h.obj.name} ${back.length === 1 ? 'è tornato' : 'sono tornati'} in funzione: ${back.map(i => D.BUILD[h.obj.tiles[i].b].n).join(', ')}.`);
+      h.obj.col.offSig = sig;
+    }
+  }
   return tot;
 }
 
@@ -1754,6 +1768,8 @@ function act(g, s, a) {
         if (p.col.ord && p.col.ord.t === g.turn && p.col.ord.n >= slotsNow) return `${p.name} ha già ricevuto ${slotsNow === 1 ? 'un ordine' : slotsNow + ' ordini'} in questo turno: una colonia avvia al massimo un ordine per cantiere a turno. Costruisci una Fabbrica per avere più cantieri.`;
         const cost = R.buildCost(a.b, pl);
         if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
+        const sus = R.sustainCheck(p, R.faction(pl), +a.tile, a.b);
+        if (sus) return sus.msg;
         startBuild(g, s, p, t, a.b);
         if (!p.col.ord || p.col.ord.t !== g.turn) p.col.ord = { t: g.turn, n: 0 };
         p.col.ord.n++; t.c.t = g.turn;
@@ -1776,6 +1792,8 @@ function act(g, s, a) {
         if (p.col.ord && p.col.ord.t === g.turn && p.col.ord.n >= slotsNow) return `${p.name} ha già usato tutti gli ordini di questo turno.`;
         const cost = R.upgradeCost(t.b, lv, pl);
         if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
+        const sus = R.sustainCheck(p, R.faction(pl), +a.tile, t.b, lv);
+        if (sus) return sus.msg;
         startUpgrade(g, s, p, t);
         if (!p.col.ord || p.col.ord.t !== g.turn) p.col.ord = { t: g.turn, n: 0 };
         p.col.ord.n++; t.c.t = g.turn;
@@ -2029,9 +2047,10 @@ function aiTurn(g, s) {
     const st = R.colonyStats(p, fac);
     if (buildQueue(p).length >= st.slots) continue;
     const prio = [];
-    if (tot.net.en < 3) prio.push('geo', 'gascol', 'solar');
-    if (tot.net.food < 2) prio.push('farm', 'hydro');
-    if (tot.net.water < 1) prio.push('icex', 'desal');
+    // bilancio del pianeta: prima energia, acqua e cibo dove mancano
+    if (st.bal.en.net < 3 || st.off.some(o => o.k === 'en')) prio.push('fusion', 'geo', 'gascol', 'solar');
+    if (st.bal.water.net < 1 || st.off.some(o => o.k === 'water')) prio.push('desal', 'icex');
+    if (st.bal.food.net < 2 || st.off.some(o => o.k === 'food')) prio.push('farm', 'hydro');
     prio.push('mine', 'lab', 'hab', 'store', 'turret', 'market', 'refin', 'factory', 'antenna', 'solar', 'farm', 'flak', 'xeno', 'drill', 'bunker', 'shield', 'silo', 'assembly');
     if (ST === 'science') prio.unshift('lab', 'antenna');
     else if (ST === 'trade') prio.unshift('market', 'refin');
@@ -2056,6 +2075,7 @@ function aiTurn(g, s) {
         if (t) { t.b = null; delete t.lv; }
       }
       if (!t) continue;
+      if (R.sustainCheck(p, fac, p.tiles.indexOf(t), bid)) continue;
       startBuild(g, s, p, t, bid);
       done = true;
       break;
@@ -2068,7 +2088,7 @@ function aiTurn(g, s) {
       if (isForge) { const k = ups.filter(t => order.includes(t.b)); if (k.length) ups.splice(0, ups.length, ...k); }
       for (const t of ups) {
         const cost = R.upgradeCost(t.b, (t.lv || 1) + 1, pl);
-        if (R.canAfford(pl.res, cost) && pl.res.cr > 80) { startUpgrade(g, s, p, t); done = true; break; }
+        if (R.canAfford(pl.res, cost) && pl.res.cr > 80 && !R.sustainCheck(p, fac, p.tiles.indexOf(t), t.b, (t.lv || 1) + 1)) { startUpgrade(g, s, p, t); done = true; break; }
       }
     }
     if (done) builds--;
