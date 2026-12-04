@@ -28,10 +28,12 @@ Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si es
 18. [Carte speciali](#18-carte-speciali)
 19. [Alieni e nativi](#19-alieni-e-nativi)
 20. [Conquista, assedio e invasione](#20-conquista-assedio-e-invasione)
-21. [Punteggio e vittoria](#21-punteggio-e-vittoria)
-22. [Audio](#22-audio)
-23. [Scorciatoie da tastiera](#23-scorciatoie-da-tastiera)
-24. [Consigli strategici](#24-consigli-strategici)
+21. [Diplomazia](#21-diplomazia)
+22. [Eventi galattici](#22-eventi-galattici)
+23. [Punteggio e vittoria](#23-punteggio-e-vittoria)
+24. [Audio](#24-audio)
+25. [Scorciatoie da tastiera](#25-scorciatoie-da-tastiera)
+26. [Consigli strategici](#26-consigli-strategici)
 
 ---
 
@@ -81,6 +83,35 @@ Per giocare fuori dalla rete di casa usa un reverse proxy **con HTTPS** (per ese
 
    La partita in corso mostra la modalità accanto al numero del turno.
 6. L'host avvia la partita. Se un giocatore si disconnette, l'host può saltare il suo turno. Ricaricando la pagina si rientra nella partita.
+
+### Intelligenza artificiale
+
+![Difficoltà dell'IA](docs/screenshots/38-difficolta-ia.jpg)
+
+Per ogni posto occupato dall'IA l'host sceglie **livello** e **strategia** direttamente sulla scheda del posto. Sotto le regole della partita può anche attivare o disattivare gli **eventi galattici** (vedi il capitolo 22).
+
+| Livello | Entrate | Ordini di costruzione | Attacca i giocatori dal turno | Comportamento |
+| --- | --- | --- | --- | --- |
+| **Facile** | 80% | -1 | 45 | Produce meno, costruisce piano e attacca i giocatori umani solo molto tardi. Accetta volentieri tregue e scambi. |
+| **Normale** | 100% | 0 | 25 | L'avversario classico: si espande, ricerca e dopo il turno 25 attacca chi gli capita vicino. |
+| **Difficile** | 125% | +1 | 14 | Entrate +25%, un ordine di costruzione in più a turno, attacca presto e tratta solo se ci guadagna. |
+
+| Strategia | Come gioca |
+| --- | --- |
+| **A sorpresa** | La strategia viene scelta a caso all'avvio e si scopre giocando. |
+| **Equilibrata** | Un po' di tutto: colonie, ricerca, flotta e difese. |
+| **Conquistatrice** | Flotta numerosa, va presto a caccia di colonie nemiche. Difficile da convincere a firmare la pace. |
+| **Espansionista** | Fonda colonie a ripetizione e punta su habitat e cibo. |
+| **Scienziata** | Laboratori prima di tutto: completa l'albero delle ricerche e arriva presto all'arma segreta. |
+| **Mercante** | Mercati e raffinerie, propone scambi di risorse e cerca alleanze. |
+
+Con la strategia «A sorpresa» gli altri giocatori vedono «strategia sconosciuta» fino alla fine della partita: la si capisce solo da come gioca.
+
+### Tutorial guidato
+
+![Tutorial guidato](docs/screenshots/33-tutorial-guidato.jpg)
+
+Nella schermata iniziale, **Prima volta? Gioca il tutorial guidato** crea subito una partita contro un'IA facile in una galassia piccola. In basso a sinistra un riquadro spiega 20 passi: mappa, risorse, selezione e movimento delle navi, superficie e costruzioni, carte, ricerca, fine turno, relitti, nuove colonie, cantiere navale, squadre, combattimento con assedi e truppe, livelli e armi segrete, diplomazia, eventi galattici e salvataggio. L'elemento di cui si parla si illumina di giallo. I passi con la clessidra si completano da soli quando fai l'azione; puoi sempre tornare indietro, saltare un passo o chiudere il tutorial con la ×. Nelle partite normali resta il riquadro «Primi passi» nel pannello a destra.
 
 ### Account e verifica in due passaggi
 
@@ -740,7 +771,50 @@ Le navi armate ferme sopra un pianeta aiutano **senza consumare azioni né passi
 - durante un'invasione danno l'appoggio dall'orbita;
 - sopra una tua colonia la difendono (fino a +5 difesa e fino a +6 alla guarnigione) e ricevono la **Copertura planetaria** (fino a +4 difesa).
 
-## 21. Punteggio e vittoria
+## 21. Diplomazia
+
+![Diplomazia](docs/screenshots/34-diplomazia.jpg)
+
+Il pulsante **Diplomazia** in alto apre l'elenco delle altre fazioni, con punti, colonie, navi, il tipo di avversario (giocatore o IA, con livello e strategia se nota) e il vostro rapporto:
+
+| Rapporto | Effetto |
+| --- | --- |
+| **Nessun accordo** | Potete attaccarvi liberamente. |
+| **Tregua** | Per alcuni turni nessuno dei due può attaccare l'altro, nemmeno con carte o armi speciali. Alla scadenza si torna senza accordi. |
+| **Alleanza** | Non potete attaccarvi, vedete quello che vede l'alleato e le vostre navi passano nei settori dell'altro. Chi rompe l'alleanza passa prima a una tregua di 3 turni. |
+
+- **Tregua.** Dura 8 turni. Finché è in corso nessuno dei due può attaccare le navi o le colonie dell'altro, invaderle, bombardarle, colpirle con carte (Salva di missili, Spionaggio...) o con le armi speciali ad area. Alla scadenza si torna senza accordi.
+- **Alleanza.** Oltre alla protezione della tregua, vedete tutto quello che vede l'alleato (navi e colonie) e le vostre navi possono attraversare e fermarsi nei settori occupati dall'alleato. Per un'alleanza l'IA chiede prima una tregua di almeno 2 turni. Chi **rompe l'alleanza** la trasforma in una tregua di 3 turni: niente attacchi a sorpresa.
+- **Scambi, tributi e richieste.** Con «Scambio o tributo» indichi cosa offri e cosa chiedi tra crediti, metalli, energia, cibo, acqua, terre rare e scienza. Se compili solo «Offri» è un **tributo** (un regalo, utile per comprare la pace); se compili solo «Chiedi» è una **richiesta**. Le risorse passano di mano solo se l'altra fazione accetta e se entrambi le hanno ancora.
+- **Proposte.** Le proposte ricevute arrivano come avviso con **Accetta** e **Rifiuta** e restano anche nel pannello Diplomazia, dove puoi ritirare le tue. Scadono dopo 2 turni. Al massimo 4 proposte in attesa per fazione. Si può trattare anche quando non è il proprio turno.
+- **L'IA** risponde subito. Accetta uno scambio se ci guadagna (la mercante si accontenta di meno, la conquistatrice vuole di più), paga una richiesta solo se sei molto più forte, firma una tregua più volentieri se è in difficoltà o se è mercante o scienziata, e rifiuta le alleanze con chi è troppo avanti nel punteggio. Ogni tanto propone lei una tregua (se la stai colpendo e sei più forte), un'alleanza dopo una lunga tregua o uno scambio tra le risorse che le avanzano e quelle che le mancano.
+- Nel registro della partita e nel pannello Diplomazia vedi anche gli accordi tra le altre fazioni.
+- In modalità **annientamento**, se le fazioni rimaste in gioco sono tutte alleate tra loro la partita finisce: vince l'alleanza e il primo posto va a chi ha più punti.
+
+## 22. Eventi galattici
+
+![Evento galattico](docs/screenshots/36-evento-galattico.jpg)
+
+Se l'host li lascia attivi in sala d'attesa, dal turno 6 la galassia può cambiare all'improvviso: a ogni nuovo giro c'è una probabilità su tre che parta un evento, con almeno 4 turni tra uno e l'altro. Tutti ricevono un avviso con la descrizione e, dove serve, il pulsante **Mostra sulla mappa**. Gli eventi in corso compaiono come gettoni in alto sulla mappa: cliccali per i dettagli.
+
+| Evento | Durata | Effetto |
+| --- | --- | --- |
+| **Tempesta ionica** | 3 turni | Una tempesta di particelle cariche avvolge una regione della galassia: le navi al suo interno hanno metà dei passi e perdono 1 punto di scafo a ogni turno. |
+| **Incursione dei Predoni** | immediato | Una banda di Predoni Umbrali compare vicino alle colonie della fazione più ricca di punti. |
+| **Scoperta aliena** | immediato | I sensori rilevano una reliquia dei Precursori alla deriva: chi la recupera con una nave ottiene scienza, terre rare e una carta speciale rara. |
+| **Crisi economica** | 3 turni | I mercati della galassia crollano: le entrate di crediti di tutte le fazioni calano del 30%. |
+| **Boom dei commerci** | 3 turni | Le rotte commerciali sono in fermento: le entrate di crediti di tutte le fazioni crescono del 30%. |
+| **Pioggia di meteore** | immediato | Uno sciame di meteore si frantuma nella galassia: compaiono nuovi campi di asteroidi da sfruttare. |
+| **Brillamento stellare** | 2 turni | Le stelle eruttano energia: le colonie producono +3 energia ciascuna, ma le navi vicine a una stella (entro 1 settore) perdono 2 punti di scafo a turno. |
+
+- La **tempesta ionica** si vede sulla mappa come una zona azzurra percorsa da fulmini, con raggio 3 settori.
+- La **reliquia dei Precursori** è segnata da un anello dorato: chi la recupera per primo con una nave che può recuperare relitti ottiene 20 crediti, 8 terre rare e 25 scienza in più del solito bottino alieno e una carta speciale almeno rara.
+- L'**incursione dei Predoni** colpisce chi è primo in classifica: un buon motivo per tenere qualche nave a difesa.
+- Crisi economica e boom dei commerci non possono essere attivi insieme. I loro effetti si vedono già nelle entrate a turno in alto.
+
+![Tempesta ionica](docs/screenshots/37-tempesta-ionica.jpg)
+
+## 23. Punteggio e vittoria
 
 | Fonte | Punti |
 | --- | --- |
@@ -756,7 +830,7 @@ In modalità **Annientamento totale** i punti servono solo come spareggio: vince
 
 Un giocatore che resta senza colonie e senza navi colonia è eliminato.
 
-## 22. Audio
+## 24. Audio
 
 ![Comandi audio](docs/screenshots/11-audio.jpg)
 
@@ -767,7 +841,7 @@ Il pulsante **Audio** in alto apre i comandi:
 
 Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazioni restano salvate nel browser.
 
-## 23. Scorciatoie da tastiera
+## 25. Scorciatoie da tastiera
 
 | Tasto | Azione |
 | --- | --- |
@@ -780,11 +854,15 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 | **Esc** | deseleziona |
 | **Rotellina** | zoom della mappa, dell'albero delle ricerche e della superficie del pianeta |
 
-## 24. Consigli strategici
+## 26. Consigli strategici
 
 - **Espandi presto:** ogni colonia vale 5 punti e moltiplica la produzione. Usa gli esploratori per trovare mondi ricchi.
 - **Guarda il terreno:** un edificio sul terreno giusto rende il doppio, e un sottosuolo ricco fino a ×2. Il pannello della superficie mette in cima le scelte ideali.
 - **Energia sempre positiva:** il blackout dimezza la produzione.
+- **Compra tempo con la diplomazia:** una tregua con il vicino più forte ti lascia crescere in pace per 8 turni; un tributo ben dosato può convincere un'IA indecisa.
+- **Scambia gli avanzi:** se ti avanzano metalli e ti mancano terre rare, proponi uno scambio. L'IA mercante è la più disponibile.
+- **Insegui le reliquie:** una reliquia dei Precursori vale quasi quanto un nido distrutto. Tieni un esploratore pronto.
+- **Occhio alle tempeste:** non mandare una flotta d'attacco dentro una tempesta ionica, arriverebbe lenta e ammaccata.
 - **Cantieri:** le Fabbriche danno un cantiere in più e navi meno care, e spesso conviene costruirle presto.
 - **Scienza:** le ricerche sbloccano edifici e valgono punti. Le carte del mercato rafforzano il mazzo.
 - **Squadre:** due o tre incrociatori insieme abbattono nidi e colonie in un solo turno e incassano un solo contrattacco.

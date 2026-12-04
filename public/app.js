@@ -27,13 +27,13 @@
   const TUT_OF = { move: 'move', play: 'card', build: 'build', explore: 'explore', salvage: 'salvage', colonize: 'colony', research: 'research', endTurn: 'end' };
   function act(type, extra) {
     return post('/api/act', { code: sess.code, token: sess.token, type, ...extra })
-      .then(() => { if (TUT_OF[type]) { mark(TUT_OF[type]); if (V && V.players) renderPanel(); } })
+      .then(() => { did.add(type); if (TUT_OF[type]) { mark(TUT_OF[type]); if (V && V.players) renderPanel(); } })
       .catch(e => toast(e.message, true));
   }
   function connect() {
     if (es) es.close();
     es = new EventSource(`/api/stream?code=${encodeURIComponent(sess.code)}&token=${encodeURIComponent(sess.token)}`);
-    loadTut();
+    loadTut(); loadCoach();
     es.onmessage = e => { errCount = 0; onView(JSON.parse(e.data)); };
     es.onerror = () => {
       if (++errCount > 6) {
@@ -126,7 +126,7 @@
   function leaveToHome() {
     if (es) es.close(); es = null; sess = null; saveSess(); V = null;
     history.replaceState(null, '', '#');
-    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
+    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt', 'diplo']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
     show('home'); renderHome();
   }
   $('#btnSave').onclick = async () => {
@@ -156,7 +156,7 @@
   function authLost() {
     if (es) es.close(); es = null; V = null;
     AU.user = null; AU.games = null; AU.mode = 'login'; AU.pending = null;
-    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt', 'security']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
+    for (const id of ['saveDone', 'info', 'market', 'research', 'special', 'rules', 'surface', 'evt', 'security', 'diplo']) { const el = $('#' + id); if (el) el.classList.add('hidden'); }
     show('home'); renderHome();
   }
   function renderHome() {
@@ -349,8 +349,9 @@
     const slots = V.seats.map((s, i) => {
       const f = D.FACTIONS[s.fid];
       const sel = isHost && s.ai ? `<select data-aifac="${i}" aria-label="Fazione IA">${D.FACTIONS.map((x, j) => `<option value="${j}" ${j === s.fid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '';
-      const st = s.ai ? 'IA' : s.online ? 'Collegato' : 'Non collegato';
-      return `<div class="seat ${i === V.you ? 'me' : ''}" style="--c:${f.color}"><span class="sn">Posto ${i + 1}</span><div class="semb">${G.emblem(s.fid, 44)}</div><div class="who"><b>${esc(s.name)}${i === V.you ? ' <em>tu</em>' : ''}</b><span class="sfac">${esc(f.name)}</span><span class="badges"><i class="${s.ai ? 'ai' : s.online ? 'on' : 'off'}">${st}</i>${s.host ? '<i class="host">Host</i>' : ''}</span>${sel}</div>${isHost && !s.host ? `<button class="small danger" data-rm="${i}">Rimuovi</button>` : ''}</div>`;
+      const st = s.ai ? 'IA ' + (D.AIDIFF[s.diff] || D.AIDIFF.normal).n.toLowerCase() : s.online ? 'Collegato' : 'Non collegato';
+      const aiCfg = s.ai ? (isHost ? `<div class="aicfg"><label>Livello<select data-aidiff="${i}" title="${esc((D.AIDIFF[s.diff] || D.AIDIFF.normal).d)}">${Object.entries(D.AIDIFF).map(([k, o]) => `<option value="${k}" ${k === s.diff ? 'selected' : ''}>${esc(o.n)}</option>`).join('')}</select></label><label>Strategia<select data-aistyle="${i}" title="${esc((D.AISTYLE[s.style] || D.AISTYLE.rnd).d)}">${Object.entries(D.AISTYLE).map(([k, o]) => `<option value="${k}" ${k === s.style ? 'selected' : ''}>${esc(o.n)}</option>`).join('')}</select></label></div>` : `<span class="sfac">Strategia: ${esc((D.AISTYLE[s.style] || D.AISTYLE.rnd).n.toLowerCase())}</span>`) : '';
+      return `<div class="seat ${i === V.you ? 'me' : ''}" style="--c:${f.color}"><span class="sn">Posto ${i + 1}</span><div class="semb">${G.emblem(s.fid, 44)}</div><div class="who"><b>${esc(s.name)}${i === V.you ? ' <em>tu</em>' : ''}</b><span class="sfac">${esc(f.name)}</span><span class="badges"><i class="${s.ai ? 'ai' : s.online ? 'on' : 'off'}">${st}</i>${s.host ? '<i class="host">Host</i>' : ''}</span>${sel}${aiCfg}</div>${isHost && !s.host ? `<button class="small danger" data-rm="${i}">Rimuovi</button>` : ''}</div>`;
     });
     for (let i = V.seats.length; i < 4; i++) slots.push(`<div class="seat empty"><span class="sn">Posto ${i + 1}</span><div class="semb">+</div><div class="who"><b>Posto libero</b><span class="sfac">Invita un amico con il codice${isHost ? ' o aggiungi l\'IA' : ''}</span></div>${isHost ? '<button class="small" data-addai="1">Aggiungi IA</button>' : ''}</div>`);
     $('#seats').innerHTML = slots.join('');
@@ -372,13 +373,17 @@
     }).join('');
     $('#btnAddAI').style.display = isHost && V.seats.length < 4 ? '' : 'none';
     $('#btnStart').style.display = isHost ? '' : 'none';
-    const op = V.opts || { victory: 'std', size: 'm' };
+    const op = Object.assign({ victory: 'std', size: 'm' }, V.opts || {});
+    op.events = op.events === false ? 'off' : 'on';
     const optCard = (grp, k, o, extra) => `<button class="lopt ${op[grp] === k ? 'on' : ''}" data-opt="${grp}" data-v="${k}" ${isHost ? '' : 'disabled'} aria-pressed="${op[grp] === k}"><span class="lopt-ic">${extra}</span><span><b>${esc(o.n)}</b><small>${esc(o.d)}</small></span></button>`;
     const galPic = r => `<svg viewBox="-20 -20 40 40" width="46" height="46"><circle r="${r}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/><circle r="2.5" fill="#ffe08a"/>${[0, 1, 2, 3, 4, 5].slice(0, Math.round(r / 3)).map(i => `<circle cx="${Math.cos(i * 1.7) * r * 0.7}" cy="${Math.sin(i * 1.7) * r * 0.7}" r="1.6" fill="currentColor"/>`).join('')}</svg>`;
     $('#lobbyOpts').innerHTML = `<div class="lgrp"><label>Condizioni di vittoria</label><div class="lrow">${Object.entries(D.VICTORY).map(([k, o]) => optCard('victory', k, o, G.icon(k === 'std' ? 'star' : 'atk'))).join('')}</div></div>
+      <div class="lgrp"><label>Eventi galattici casuali</label><div class="lrow">${optCard('events', 'on', { n: 'Attivi', d: 'Tempeste ioniche, pirati, reliquie aliene, crisi e boom economici: ogni partita è diversa.' }, G.icon('warp'))}${optCard('events', 'off', { n: 'Disattivati', d: 'Una galassia tranquilla, senza imprevisti.' }, G.icon('x'))}</div></div>
       <div class="lgrp"><label>Grandezza della galassia</label><div class="lrow">${Object.entries(D.GALAXY).map(([k, o]) => optCard('size', k, { n: o.n, d: `${o.d} Raggio ${o.rad} settori.` }, galPic(k === 's' ? 9 : k === 'm' ? 13 : 17))).join('')}</div></div>
       ${isHost ? '' : '<p class="hint">Le regole le sceglie l\'host.</p>'}`;
-    document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => lobbyCall('options', { [b.dataset.opt]: b.dataset.v }));
+    document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => lobbyCall('options', { [b.dataset.opt]: b.dataset.opt === 'events' ? b.dataset.v === 'on' : b.dataset.v }));
+    document.querySelectorAll('[data-aidiff]').forEach(x => x.onchange = () => lobbyCall('aiset', { seat: +x.dataset.aidiff, diff: x.value }));
+    document.querySelectorAll('[data-aistyle]').forEach(x => x.onchange = () => lobbyCall('aiset', { seat: +x.dataset.aistyle, style: x.value }));
     $('#lobbyNote').textContent = isHost ? `${V.seats.length} su 4 posti occupati. Puoi avviare anche da solo contro l'IA.` : 'In attesa che l\'host avvii la partita.';
     document.querySelectorAll('[data-fid]').forEach(b => b.onclick = () => lobbyCall('faction', { fid: +b.dataset.fid }));
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => lobbyCall('remove', { seat: +b.dataset.rm }));
@@ -436,6 +441,11 @@
     const curSeat = V.seats[V.cur];
     const vm = V.opts && V.opts.victory === 'annihil';
     $('#turnInfo').innerHTML = `<span class="tn">Turno <b>${V.turn}</b></span><span class="vmode" title="${esc(D.VICTORY[vm ? 'annihil' : 'std'].d)}">${vm ? 'Annientamento' : '180 punti'} · galassia ${esc(D.GALAXY[(V.opts && V.opts.size) || 'm'].n.toLowerCase())}</span>` + (myTurn() ? '<span class="who me">Tocca a te</span>' : `<span class="who">Tocca a <b>${esc(curSeat.name)}</b></span>`);
+    $('#gevBar').innerHTML = gevChips();
+    const nInc = (V.offers || []).filter(o => o.to === V.you).length;
+    $('#btnDip').textContent = nInc ? `Diplomazia (${nInc})` : 'Diplomazia';
+    $('#btnDip').classList.toggle('glow', nInc > 0);
+    if (!$('#diplo').classList.contains('hidden') && !document.activeElement.closest('#diplo .dtrade')) renderDiplo();
     $('#btnEnd').disabled = !myTurn();
     // segnale sonoro quando tocca a te (non al primo caricamento della pagina)
     const tk = V.phase === 'play' && myTurn() ? V.turn : null;
@@ -448,7 +458,7 @@
       $('#report').classList.remove('hidden');
     }
     if (!myTurn()) $('#report').classList.add('hidden');
-    $('#scores').innerHTML = V.players.map((pl, i) => `<div class="${i === V.cur ? 'cur' : ''}" style="--c:${D.FACTIONS[pl.fid].color}">${G.emblem(pl.fid, 16)}<span>${esc(V.seats[i].name)}</span><b class="num">${pl.score}</b><span class="off">${pl.colonies} col. · ${pl.ships} navi${pl.alive ? '' : ' · eliminata'}${!V.seats[i].online && !V.seats[i].ai ? ' · offline' : ''}</span></div>`).join('');
+    $('#scores').innerHTML = V.players.map((pl, i) => `<div class="${i === V.cur ? 'cur' : ''}" style="--c:${D.FACTIONS[pl.fid].color}">${G.emblem(pl.fid, 16)}<span>${esc(V.seats[i].name)}${i !== V.you && relC(i) !== 'neutral' ? ` <i class="relmini ${relC(i)}" title="${REL_N[relC(i)]}">${IC(relC(i) === 'alliance' ? 'shake' : 'def')}</i>` : ''}</span><b class="num">${pl.score}</b><span class="off">${pl.colonies} col. · ${pl.ships} navi${pl.alive ? '' : ' · eliminata'}${!V.seats[i].online && !V.seats[i].ai ? ' · offline' : ''}</span></div>`).join('');
     const wb = $('#waitBanner');
     if (V.phase === 'play' && !myTurn()) {
       wb.classList.remove('hidden');
@@ -469,6 +479,7 @@
     if (ui.surf) renderSurface();
     checkEvents();
     if (V.phase === 'over' && !ui.overShown) { ui.overShown = true; renderOver(); }
+    renderCoach();
   }
 
   // riquadro "Cosa puoi fare": azioni rimaste nel turno
@@ -623,7 +634,7 @@
     { k: 'end', t: 'Chiudi il turno', h: 'Quando hai finito clicca «Fine turno». Gli avversari giocano, poi tocca agli alieni.' },
   ];
   function tutorialHTML() {
-    if (tut.hidden) return '';
+    if (tut.hidden || coachOn()) return '';
     const p = me();
     if (p.stats.salvage > 0) mark('salvage');
     if ((p.techs || []).length) mark('research');
@@ -641,12 +652,21 @@
   const richBar = (k, v) => `<span>${esc(D.RES_NAME[k])}</span><span class="bar" style="--bc:${D.RES.find(r => r.k === k).c}"><i style="width:${(v / 3) * 100}%"></i></span><span>${['Scarsa', 'Normale', 'Ricca', 'Abbondante'][v]}</span>`;
   const hpBar = (hp, max, c) => `<span class="bar" style="--bc:${c || '#8fe07a'}"><i style="width:${Math.max(0, Math.min(100, (hp / max) * 100))}%"></i></span>`;
 
+  // diplomazia lato client: tregue e alleanze proteggono
+  function relC(t) {
+    if (t === V.you) return 'self';
+    if (t === null || t === undefined || t < 0) return 'neutral';
+    const r = (V.dip || []).find(d => (d.a === V.you && d.b === t) || (d.b === V.you && d.a === t));
+    return r ? r.st : 'neutral';
+  }
+  const foeC = t => t !== V.you && t !== null && t !== undefined && (t < 0 || !['truce', 'alliance'].includes(relC(t)));
+  const allyC = t => t === V.you || relC(t) === 'alliance';
   function hostilesIn(h) {
     const out = [];
-    for (const u of V.units) if (u.q === h.q && u.r === h.r && u.s !== V.you) out.push(u.type === 'alien' ? D.ALIENS[u.race].n : D.SHIPS[u.type].n + ' di ' + V.seats[u.s].name);
+    for (const u of V.units) if (u.q === h.q && u.r === h.r && foeC(u.s)) out.push(u.type === 'alien' ? D.ALIENS[u.race].n : D.SHIPS[u.type].n + ' di ' + V.seats[u.s].name);
     if (h.obj && h.obj.kind === 'nest') out.push(h.obj.name);
     if (h.obj && h.obj.natives) out.push(h.obj.natives.n);
-    if (h.obj && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== V.you && h.obj.col) out.push('la colonia di ' + V.seats[h.obj.owner].name);
+    if (h.obj && foeC(h.obj.owner) && h.obj.col) out.push('la colonia di ' + V.seats[h.obj.owner].name);
     return out;
   }
 
@@ -856,9 +876,9 @@
       const A = D.ABIL[ab], rd = ready(ab);
       let tg = [];
       if (ab === 'annihilate') tg = Object.values(V.hexes).filter(h => h.obj && h.obj.kind === 'moon' && h.obj.owner !== V.you && inRange(h, A.range) && !(h.obj.owner !== null && h.obj.owner !== undefined && V.players[h.obj.owner] && V.players[h.obj.owner].capital === key(h.q, h.r)));
-      if (ab === 'nuke') tg = Object.values(V.hexes).filter(h => h.obj && inRange(h, A.range) && (h.obj.kind === 'nest' || ((h.obj.kind === 'planet' || h.obj.kind === 'moon') && (h.obj.natives || (h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== V.you)))));
-      const foeAt = h => V.units.some(x => x.q === h.q && x.r === h.r && x.s !== V.you);
-      const foeCol = h => h.obj && (h.obj.kind === 'planet' || h.obj.kind === 'moon') && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== V.you;
+      if (ab === 'nuke') tg = Object.values(V.hexes).filter(h => h.obj && inRange(h, A.range) && (h.obj.kind === 'nest' || ((h.obj.kind === 'planet' || h.obj.kind === 'moon') && (h.obj.natives || (h.obj.col && foeC(h.obj.owner))))));
+      const foeAt = h => V.units.some(x => x.q === h.q && x.r === h.r && foeC(x.s));
+      const foeCol = h => h.obj && (h.obj.kind === 'planet' || h.obj.kind === 'moon') && h.obj.col && foeC(h.obj.owner);
       if (ab === 'rain' || ab === 'tsar' || ab === 'lance') tg = Object.values(V.hexes).filter(h => inRange(h, A.range) && (foeAt(h) || foeCol(h) || (h.obj && (h.obj.kind === 'nest' || h.obj.natives))));
       let acts = '';
       if (A.self) {
@@ -878,10 +898,10 @@
   function invadeCard(su, here) {
     const o = here.obj;
     if (!D.SHIPS[su.type].gatk || !o || !(o.kind === 'planet' || o.kind === 'moon')) return '';
-    const enemyCol = o.owner !== null && o.owner !== undefined && o.owner !== V.you;
+    const enemyCol = o.col && foeC(o.owner);
     if (!enemyCol && !o.natives) return '';
     const troops = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && D.SHIPS[x.type].gatk && !x.acted);
-    const blocked = V.units.some(x => x.q === su.q && x.r === su.r && x.s !== V.you && x.atk > 0);
+    const blocked = V.units.some(x => x.q === su.q && x.r === su.r && foeC(x.s) && x.atk > 0);
     let force = troops.reduce((t, x) => t + D.SHIPS[x.type].gatk, 0);
     force += troops.reduce((t, x) => t + (D.SHIPS[x.type].sup || 0) * Math.min(3, troops.length - 1), 0);
     const orb = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && x.atk > 0 && !(D.SHIPS[x.type].gatk && !D.SHIPS[x.type].sup) && !troops.includes(x));
@@ -1062,7 +1082,7 @@
         const k = key(nq, nr), h = V.hexes[k];
         if (!h) continue;
         if (h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) continue;
-        if (V.units.some(x => x.q === nq && x.r === nr && x.s !== V.you)) continue;
+        if (V.units.some(x => x.q === nq && x.r === nr && !allyC(x.s))) continue;
         let nc = c + (h.neb && !(u.mods || []).includes('sail') ? 2 : 1);
         if (c === 0 && u.mp >= 1) nc = Math.min(nc, u.mp);
         if (nc > u.mp || (res.has(k) && res.get(k) <= nc)) continue;
@@ -1078,7 +1098,7 @@
   function clientPath(u, goalK) {
     const start = key(u.q, u.r);
     if (start === goalK) return [];
-    const ok = h => h && !(h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) && !V.units.some(x => x.q === h.q && x.r === h.r && x.s !== V.you);
+    const ok = h => h && !(h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) && !V.units.some(x => x.q === h.q && x.r === h.r && !allyC(x.s));
     if (!ok(V.hexes[goalK])) return null;
     const costs = new Map([[start, 0]]), prev = new Map(), q = [[u.q, u.r, 0]];
     while (q.length) {
@@ -1305,6 +1325,29 @@
       if (h.fog !== 1 || !vis(h)) continue;
       const [x, y] = hexPos(h.q, h.r);
       G.hexPath(ctx, x, y, HS - 1); ctx.fillStyle = 'rgba(5,7,14,.45)'; ctx.fill();
+    }
+    // eventi galattici sulla mappa
+    for (const e of V.gev || []) {
+      if (e.id !== 'ion') continue;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 500);
+      for (const h of hexes) {
+        if (dist(h, e) > e.rad || !vis(h)) continue;
+        const [x, y] = hexPos(h.q, h.r);
+        G.hexPath(ctx, x, y, HS - 1); ctx.fillStyle = `rgba(120,140,255,${0.1 + 0.07 * pulse})`; ctx.fill();
+        for (let i = 0; i < 2; i++) {
+          const a = (t / 700 + h.q * 1.7 + h.r * 2.3 + i * 3) % TAU;
+          if (Math.sin(t / 130 + h.q * 5 + h.r * 3 + i) > 0.93) { ctx.strokeStyle = 'rgba(190,210,255,.85)'; ctx.lineWidth = 1.5 / z; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 10); ctx.lineTo(x + Math.cos(a) * 4 + 5, y + Math.sin(a) * 4 + 6); ctx.lineTo(x + Math.cos(a) * 10 - 4, y + Math.sin(a) * 12 + 14); ctx.stroke(); }
+        }
+      }
+      const [cx, cy] = hexPos(e.q, e.r);
+      if (z > 0.35) { ctx.font = '700 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(200,215,255,.95)'; ctx.fillText('TEMPESTA IONICA', cx, cy - HS * 0.95); }
+    }
+    for (const h of hexes) {
+      if (h.fog === 2 || !h.obj || !h.obj.relic || !vis(h)) continue;
+      const [x, y] = hexPos(h.q, h.r);
+      ctx.strokeStyle = `rgba(255,214,110,${0.55 + 0.4 * Math.sin(t / 250)})`; ctx.lineWidth = 2.5 / z;
+      ctx.beginPath(); ctx.arc(x, y, HS * 0.62 + 3 * Math.sin(t / 400), 0, TAU); ctx.stroke();
+      if (z > 0.45) { ctx.font = '700 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd66e'; ctx.fillText('RELIQUIA', x, y + HS * 0.8); }
     }
     // bersagli attaccabili
     const su = ui.selUnit && unitById(ui.selUnit);
@@ -1587,6 +1630,157 @@
     });
     document.querySelectorAll('[data-uneq]').forEach(b => b.onclick = () => act('unequip', { kind: b.dataset.uneq, j: +b.dataset.j, hex: b.dataset.hex }));
   }
+  // ---------- diplomazia ----------
+  const REL_N = { neutral: 'Nessun accordo', truce: 'Tregua', alliance: 'Alleanza' };
+  const relRec = (a, b) => (V.dip || []).find(d => (d.a === a && d.b === b) || (d.a === b && d.b === a));
+  function relChip(a, b) {
+    const r = relRec(a, b), st = r ? r.st : 'neutral';
+    return `<em class="relb ${st}" title="${esc(D.DIP[st].d)}">${st === 'alliance' ? IC('shake') : st === 'truce' ? IC('def') : IC('atk')}${REL_N[st]}${r && r.until ? ` fino al turno ${r.until}` : ''}</em>`;
+  }
+  const offerTxt = o => {
+    const rt = r => Object.entries(r || {}).map(([k, v]) => `${v} ${D.RES_NAME[k].toLowerCase()}`).join(', ');
+    if (o.kind === 'truce') return `Tregua di ${D.TRUCE_TURNS} turni`;
+    if (o.kind === 'alliance') return 'Alleanza';
+    const gv = rt(o.give), gt = rt(o.get);
+    return gv && gt ? `Scambio: ${gv} in cambio di ${gt}` : gv ? `Tributo: ${gv}` : `Richiesta: ${gt}`;
+  };
+  ui.trade = null;
+  function openDiplo() { $('#diplo').classList.remove('hidden'); renderDiplo(); }
+  function renderDiplo() {
+    if (!V || !V.players) return;
+    const inc = (V.offers || []).filter(o => o.to === V.you), out = (V.offers || []).filter(o => o.from === V.you);
+    const others = V.seats.map((x, i) => i).filter(i => i !== V.you);
+    const offerRow = (o, mine) => { const who = mine ? o.to : o.from, f = D.FACTIONS[V.seats[who].fid]; return `<div class="dofr" style="--c:${f.color}">${G.emblem(V.seats[who].fid, 28)}<div><b>${mine ? 'A ' : 'Da '}${esc(V.seats[who].name)}</b><span>${esc(offerTxt(o))}</span><small>Scade al turno ${o.exp}</small></div>${mine ? `<button class="small ghost" data-dipcancel="${o.id}">Annulla</button>` : `<button class="small primary" data-dipyes="${o.id}">Accetta</button><button class="small" data-dipno="${o.id}">Rifiuta</button>`}</div>`; };
+    const facRow = i => {
+      const x = V.seats[i], f = D.FACTIONS[x.fid], p = V.players[i], rel = relC(i), alive = p.alive;
+      const ai = x.ai ? `<span class="dai">IA ${esc((D.AIDIFF[x.diff] || D.AIDIFF.normal).n.toLowerCase())} · ${x.style === 'rnd' ? 'strategia sconosciuta' : 'strategia ' + esc((D.AISTYLE[x.style] || D.AISTYLE.balanced).n.toLowerCase())}</span>` : `<span class="dai">${x.online ? 'Giocatore collegato' : 'Giocatore non collegato'}</span>`;
+      const pend = k => out.some(o => o.to === i && o.kind === k);
+      const btns = !alive ? '<span class="hint">Eliminata</span>' : [
+        rel === 'neutral' ? `<button class="small" data-dipprop="truce" data-to="${i}" ${pend('truce') ? 'disabled' : ''}>${IC('def')} Proponi tregua</button>` : '',
+        rel !== 'alliance' ? `<button class="small" data-dipprop="alliance" data-to="${i}" ${pend('alliance') ? 'disabled' : ''}>${IC('shake')} Proponi alleanza</button>` : `<button class="small danger" data-dipbreak="${i}">Rompi l'alleanza</button>`,
+        `<button class="small ${ui.trade && ui.trade.to === i ? 'primary' : ''}" data-diptrade="${i}">${IC('cr')} Scambio o tributo</button>`,
+      ].join('');
+      let trade = '';
+      if (ui.trade && ui.trade.to === i) {
+        const T = ui.trade, inp = (side, k) => `<label class="trin"><span class="ri" style="color:${D.RES.find(r => r.k === k).c}">${G.icon(k)}</span><span>${esc(D.RES_NAME[k])}</span><input type="number" min="0" step="1" inputmode="numeric" data-tside="${side}" data-tk="${k}" value="${T[side][k] || ''}" placeholder="0"${side === 'give' ? ` max="${Math.floor(me().res[k])}"` : ''}>${side === 'give' ? `<small>hai ${Math.floor(me().res[k])}</small>` : ''}</label>`;
+        trade = `<div class="dtrade"><div><h5>Offri</h5>${D.TRADE_RES.map(k => inp('give', k)).join('')}</div><div><h5>Chiedi in cambio</h5>${D.TRADE_RES.map(k => inp('get', k)).join('')}</div>
+          <p class="hint">Lascia vuota una colonna per un <b>tributo</b> (solo «Offri») o una <b>richiesta</b> (solo «Chiedi»). Le risorse passano di mano solo se l'altra fazione accetta.${x.ai ? ' L\'IA risponde subito: accetta se lo scambio le conviene.' : ''}</p>
+          <div class="actions"><button class="primary" data-dipsend="${i}">Invia la proposta</button><button class="ghost" data-diptrade="${i}">Chiudi</button></div></div>`;
+      }
+      return `<div class="dfac ${alive ? '' : 'dead'}" style="--c:${f.color}"><div class="dfh">${G.emblem(x.fid, 40)}<div class="dfn"><b>${esc(x.name)}</b><span>${esc(f.name)} · ${p.score} punti · ${p.colonies} colonie · ${p.ships} navi</span>${ai}</div>${relChip(V.you, i)}</div><div class="dbtns">${btns}</div>${trade}</div>`;
+    };
+    const pairs = [];
+    for (const d of V.dip || []) if (d.a !== V.you && d.b !== V.you) pairs.push(`<li>${esc(V.seats[d.a].name)} e ${esc(V.seats[d.b].name)}: ${relChip(d.a, d.b)}</li>`);
+    $('#dipBox').innerHTML = `<div class="svhead">${IC('shake')}<div><small class="eyebrow">Turno ${V.turn}</small><h2>Diplomazia</h2></div><button class="ghost small au-x" data-dipclose aria-label="Chiudi">${IC('x')}</button></div>
+      <p class="hint">Una <b>tregua</b> dura ${D.TRUCE_TURNS} turni: nessuno dei due può attaccare l'altro. Con un'<b>alleanza</b> condividete la visuale e le navi passano nei settori dell'alleato; chi la rompe resta in tregua per altri ${D.BREAK_TRUCE} turni. Puoi trattare anche quando non è il tuo turno. Le proposte scadono dopo ${D.OFFER_TURNS} turni.</p>
+      ${inc.length ? `<h3 class="dsec">Proposte ricevute</h3>${inc.map(o => offerRow(o, false)).join('')}` : ''}
+      ${out.length ? `<h3 class="dsec">Le tue proposte in attesa</h3>${out.map(o => offerRow(o, true)).join('')}` : ''}
+      <h3 class="dsec">Fazioni</h3>${others.map(facRow).join('')}
+      ${pairs.length ? `<h3 class="dsec">Accordi tra le altre fazioni</h3><ul class="dpairs">${pairs.join('')}</ul>` : ''}`;
+  }
+  async function dipCall(type, extra, okMsg) {
+    try { await post('/api/act', { code: sess.code, token: sess.token, type, ...extra }); if (okMsg) toast(okMsg); return true; } catch (e) { toast(e.message, true); return false; }
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-dipyes],[data-dipno],[data-dipcancel],[data-dipprop],[data-dipbreak],[data-diptrade],[data-dipsend],[data-dipclose],[data-dipopen],[data-evgo]');
+    if (!b || !V) return;
+    const d = b.dataset;
+    if (d.dipclose !== undefined) { $('#diplo').classList.add('hidden'); ui.trade = null; return; }
+    if (d.dipopen !== undefined) { $('#evt').classList.add('hidden'); sessionStorage.setItem(evKey(), String(Math.max(...(me().events || []).map(x => x.id), 0))); openDiplo(); return; }
+    if (d.evgo) { const [q, r] = d.evgo.split(',').map(Number); $('#evtNext') ? $('#evtNext').click() : $('#evt').classList.add('hidden'); ui.sel = key(q, r); centerOn(key(q, r), 1); renderPanel(); return; }
+    if (d.dipyes) { if (await dipCall('dipAnswer', { id: +d.dipyes, yes: true }, 'Proposta accettata.') && b.closest('#evtBox')) { const n = $('#evtNext'); if (n) n.click(); } return; }
+    if (d.dipno) { if (await dipCall('dipAnswer', { id: +d.dipno, yes: false }, 'Proposta rifiutata.') && b.closest('#evtBox')) { const n = $('#evtNext'); if (n) n.click(); } return; }
+    if (d.dipcancel) { dipCall('dipCancel', { id: +d.dipcancel }, 'Proposta ritirata.'); return; }
+    if (d.dipprop) { dipCall('dipPropose', { to: +d.to, kind: d.dipprop }, 'Proposta inviata.'); return; }
+    if (d.dipbreak) { if (b.dataset.sure) dipCall('dipBreak', { to: +d.dipbreak }); else { b.dataset.sure = 1; b.textContent = 'Confermi? Clicca ancora'; } return; }
+    if (d.diptrade) { const t = +d.diptrade; ui.trade = ui.trade && ui.trade.to === t ? null : { to: t, give: {}, get: {} }; renderDiplo(); return; }
+    if (d.dipsend) {
+      const T = ui.trade;
+      if (await dipCall('dipPropose', { to: T.to, kind: 'trade', give: T.give, get: T.get }, 'Proposta di scambio inviata.')) { ui.trade = null; renderDiplo(); }
+    }
+  });
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.tside || !ui.trade) return;
+    const v = Math.max(0, Math.floor(+t.value || 0));
+    if (v) ui.trade[t.dataset.tside][t.dataset.tk] = v; else delete ui.trade[t.dataset.tside][t.dataset.tk];
+  });
+  $('#diplo').addEventListener('click', e => { if (e.target.id === 'diplo') { $('#diplo').classList.add('hidden'); ui.trade = null; } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#diplo').classList.contains('hidden')) { e.stopImmediatePropagation(); $('#diplo').classList.add('hidden'); ui.trade = null; } }, true);
+  $('#btnDip').onclick = openDiplo;
+  // eventi galattici attivi, come gettoni accanto al turno
+  const GEV_IC = { ion: 'storm', raid: 'alien', relic: 'star', crisis: 'cr', boom: 'cr', meteor: 'comet', flare: 'en' };
+  function gevChips() {
+    return (V.gev || []).map(e => `<button class="gevchip gev-${e.id}" data-gevinfo="${e.id}" title="${esc(D.GEVENTS[e.id].d)}">${IC(GEV_IC[e.id])}<span>${esc(D.GEVENTS[e.id].n)}</span><small>fino al turno ${e.end}</small></button>`).join('');
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-gevinfo]');
+    if (!b || !V) return;
+    const ev = (V.gev || []).find(x => x.id === b.dataset.gevinfo), E0 = D.GEVENTS[b.dataset.gevinfo];
+    $('#infoBox').innerHTML = `<div class="ihead"><span class="ev-ic">${IC(GEV_IC[ev.id])}</span><div><small class="eyebrow">Evento galattico in corso</small><h2>${esc(E0.n)}</h2></div><button class="ghost small" data-iclose aria-label="Chiudi">${IC('x')}</button></div>
+      <div class="galfx gal-${ev.id}"><span></span><span></span><span></span></div><p>${esc(E0.d)}</p><p class="hint">Dal turno ${ev.start} al turno ${ev.end}.</p>${ev.q !== undefined ? `<div class="actions"><button data-evgo="${ev.q},${ev.r}" data-iclose>Mostra sulla mappa</button></div>` : ''}`;
+    $('#info').classList.remove('hidden');
+  });
+  // ---------- tutorial guidato (partite create con «Tutorial guidato») ----------
+  const did = new Set();
+  const COACH = [
+    { t: 'Benvenuto, comandante', h: 'Questa è una partita di prova contro un\'IA <b>facile</b> in una galassia piccola. Ti guido passo per passo: quasi tutti i passi si completano da soli quando fai l\'azione richiesta. Puoi saltare un passo o chiudere il tutorial in qualsiasi momento.' },
+    { t: 'La galassia', el: '#btnFit', h: 'La mappa è fatta di <b>settori esagonali</b>. Trascina per spostarti e usa la rotella (o due dita sul telefono) per lo zoom. Il pulsante <b>Galassia</b> mostra tutta la mappa; le zone scure non le hai ancora esplorate.' },
+    { t: 'Le risorse', el: '.hud-res', h: 'Qui vedi le tue risorse: crediti, metalli, energia, cibo, acqua, terre rare e scienza. Il numero piccolo verde o rosso è quanto <b>guadagni o perdi a ogni turno</b>. Se l\'energia va sotto zero c\'è un blackout e la produzione si dimezza.' },
+    { t: 'Seleziona una nave', h: '<b>Clic sinistro</b> sulla tua capitale (il pianeta con la bandierina del tuo colore) per selezionare una nave. Cliccando ancora lo stesso settore passi alla nave successiva. Il clic sinistro non muove mai niente.', check: () => !!ui.selUnit },
+    { t: 'Muovi la nave', h: 'Gli esagoni colorati con il puntino sono quelli che la nave raggiunge in questo turno. <b>Clic destro</b> su uno di essi per muoverla (sul telefono: tocco lungo). Un clic destro su un settore lontano imposta una <b>rotta</b> che la nave segue da sola nei turni successivi.', check: () => did.has('move') || did.has('route') },
+    { t: 'Apri la superficie', h: '<b>Doppio clic</b> sulla tua capitale: si apre la superficie del pianeta, divisa in zone. Qui costruisci gli edifici.', check: () => !!ui.surf },
+    { t: 'Costruisci un edificio', h: 'Clicca una zona libera già esplorata e scegli un edificio: per iniziare vanno bene energia (solare) e metalli (miniera). Ogni edificio richiede qualche turno; ogni colonia ha un <b>cantiere</b> che accetta un nuovo ordine a turno. Le zone con il punto interrogativo si esplorano con una spedizione.', check: () => did.has('build') },
+    { t: 'Gioca una carta', el: '.hud-hand', h: 'In basso ci sono le tue <b>carte</b>. Il numero nel cerchio è il costo in Punti Comando, che si ricaricano a ogni turno. Il pulsante <b>i</b> apre la scheda con tutti i dettagli. Gioca una carta.', check: () => did.has('play') },
+    { t: 'La ricerca', el: '#btnResearch', h: 'Apri <b>Ricerca</b>: l\'albero delle tecnologie sblocca nuovi edifici, navi, potenziamenti e i <b>livelli II e III</b> degli edifici. La scienza arriva dai laboratori e dai relitti.', check: () => !$('#research').classList.contains('hidden') || did.has('research') },
+    { t: 'Chiudi il turno', el: '#btnEnd', h: 'Quando hai finito clicca <b>Fine turno</b>. Gioca l\'IA, poi gli alieni; all\'inizio del tuo turno incassi le risorse e le costruzioni vanno avanti. Il riquadro «Cosa puoi fare» ti ricorda le azioni rimaste.', check: () => V.turn >= 2 },
+    { t: 'Recupera un relitto', h: 'Seleziona l\'<b>esploratore</b> e portalo su un relitto (un rottame grigio). Poi premi <b>Recupera il relitto</b> nel pannello: risorse, carte e a volte carte speciali. Se non ne vedi, esplora un po\' o salta questo passo.', check: () => me().stats.salvage > 0, skip: true },
+    { t: 'Fonda una colonia', h: 'Seleziona la <b>nave colonia</b>: i mondi liberi si illuminano con un cerchio verde e il pannello elenca i più vicini. Portala sopra uno di essi (può servire più di un turno) e premi <b>Fonda colonia</b>.', check: () => me().colonies >= 2, skip: true },
+    { t: 'Il cantiere navale', h: 'Seleziona la tua capitale: nel pannello trovi lo <b>Spazioporto</b> con le navi che puoi varare, il loro costo e i turni di varo. Con lo spazioporto di livello più alto sblocchi navi più grandi. Prova a varare una nave.', check: () => did.has('buildShip'), skip: true },
+    { t: 'Le squadre', h: 'Più navi nello stesso settore possono formare una <b>squadra</b> dal pannello della nave: si muove alla velocità della più lenta e in attacco sparano tutte insieme, ognuna con il proprio dado.', check: () => did.has('squad'), skip: true },
+    { t: 'Combattimento, assedi e truppe', h: 'Con una nave armata selezionata, <b>clic destro</b> su un nemico accanto per attaccare: ogni colpo è un tiro di dado contro la difesa del bersaglio. Le colonie nemiche si <b>assediano</b> fino a portarne l\'integrità a zero e conquistarle con tutti gli edifici, oppure si invadono con le <b>truppe di terra</b> (marines, carri, mech) contro la guarnigione. Torrette, bunker e cannoni difendono le tue colonie.' },
+    { t: 'Livelli e armi segrete', h: 'Gli edifici salgono ai <b>livelli II e III</b> con la ricerca. Più avanti arrivano le super navi, e ogni fazione ha un\'<b>arma segreta</b> finale: si vara solo dopo aver completato tutte le ricerche, con spazioporto, fabbrica e linea di assemblaggio al livello III.' },
+    { t: 'La diplomazia', el: '#btnDip', h: 'Apri <b>Diplomazia</b>: puoi proporre <b>tregue</b> e <b>alleanze</b>, scambiare risorse, pagare o chiedere tributi. L\'IA risponde subito, secondo la sua strategia e la sua forza. Prova a proporre una tregua.', check: () => !$('#diplo').classList.contains('hidden') || did.has('dipPropose') },
+    { t: 'Gli eventi galattici', h: 'Ogni tanto la galassia cambia: <b>tempeste ioniche</b> che rallentano le navi, <b>incursioni di predoni</b>, <b>reliquie aliene</b> da recuperare, crisi e boom economici, pioggie di meteore e brillamenti stellari. Gli eventi in corso compaiono accanto al numero del turno: cliccali per i dettagli.' },
+    { t: 'Salva ed esci', el: '#btnSave', h: '<b>Salva ed esci</b> salva la partita sul tuo account: la ritrovi in «Le tue partite» da qualsiasi computer o telefono.' },
+    { t: 'Tutorial completato', h: 'Ottimo lavoro, comandante! Puoi continuare questa partita oppure crearne una nuova dalla schermata iniziale, con più fazioni, IA più agguerrite e regole diverse. Le regole complete sono sempre in <b>Regole</b>.' },
+  ];
+  const coachKey = () => 'dp-coach-' + (sess && sess.code);
+  let coach = null, coachHl = null;
+  function loadCoach() { try { coach = JSON.parse(localStorage.getItem(coachKey()) || 'null'); } catch (e) { coach = null; } if (!coach) coach = { i: 0, done: false }; }
+  function saveCoach() { try { localStorage.setItem(coachKey(), JSON.stringify(coach)); } catch (e) { /* ignora */ } }
+  const coachOn = () => V && V.tutorial && V.phase === 'play' && coach && !coach.done;
+  function coachGo(i) { coach.i = Math.max(0, Math.min(COACH.length - 1, i)); saveCoach(); renderCoach(); }
+  function renderCoach() {
+    let box = $('#coach');
+    if (coachHl) { coachHl.classList.remove('coach-hl'); coachHl = null; }
+    if (!coachOn() || $('#game').classList.contains('hidden')) { if (box) box.classList.add('hidden'); return; }
+    if (!box) { box = document.createElement('aside'); box.id = 'coach'; box.className = 'coach'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Tutorial guidato'); $('#game').appendChild(box); }
+    box.classList.remove('hidden');
+    const st = COACH[coach.i], last = coach.i === COACH.length - 1;
+    const auto = !!st.check;
+    box.innerHTML = `<div class="coach-top"><span class="coach-n">Tutorial · ${coach.i + 1} di ${COACH.length}</span><button class="ghost small" id="coachX" title="Chiudi il tutorial" aria-label="Chiudi il tutorial">${IC('x')}</button></div>
+      <span class="bar"><i style="width:${(coach.i + 1) / COACH.length * 100}%"></i></span>
+      <h3>${esc(st.t)}</h3><p>${st.h}</p>
+      ${auto ? `<p class="coach-wait">${IC('hourglass')} Il passo si completa da solo quando lo fai.</p>` : ''}
+      <div class="coach-btns"><button class="small ghost" id="coachBack" ${coach.i ? '' : 'disabled'}>Indietro</button>${last ? '<button class="small primary" id="coachEnd">Fine</button>' : `<button class="small ${auto ? '' : 'primary'}" id="coachNext">${auto ? 'Salta' : 'Avanti'}</button>`}</div>`;
+    $('#coachBack').onclick = () => coachGo(coach.i - 1);
+    const nx = $('#coachNext'); if (nx) nx.onclick = () => coachGo(coach.i + 1);
+    const en = $('#coachEnd'); if (en) en.onclick = () => { coach.done = true; saveCoach(); renderCoach(); toast('Tutorial completato. Buona conquista!'); };
+    $('#coachX').onclick = () => { if ($('#coachX').dataset.sure) { coach.done = true; saveCoach(); renderCoach(); } else { $('#coachX').dataset.sure = 1; toast('Clicca di nuovo la × per chiudere il tutorial.'); } };
+    if (st.el) { coachHl = $(st.el); if (coachHl) coachHl.classList.add('coach-hl'); }
+  }
+  setInterval(() => {
+    if (!coachOn()) { if ($('#coach') && !$('#coach').classList.contains('hidden')) renderCoach(); return; }
+    const st = COACH[coach.i];
+    if (st.check) { let ok = false; try { ok = st.check(); } catch (e) { ok = false; } if (ok) { sfx('coins'); coachGo(coach.i + 1); } }
+  }, 500);
+  $('#btnTutorial').onclick = async () => {
+    try {
+      const r = await post('/api/create', { name: myName(), tutorial: true, fid: Math.floor(Math.random() * 4) });
+      sess = { code: r.code, token: r.token }; saveSess(); ui.placed = false; connect();
+    } catch (e) { toast(e.message, true); }
+  };
   $('#btnSpecial').onclick = () => { $('#special').classList.remove('hidden'); renderSpecial(); };
 
   function openResearch() { $('#research').classList.remove('hidden'); renderResearch(); }
@@ -1977,6 +2171,17 @@
   }
   function eventHTML(ev) {
     if (ev.type === 'combat') return combatHTML(ev);
+    if (ev.type === 'gal') return `<header class="ev-head gal reveal"><span class="ev-ic">${G.icon(GEV_IC[ev.key] || 'warp')}</span><div><small>Turno ${ev.turn} · Evento galattico</small><h2>${esc(ev.title)}</h2></div></header>
+      <div class="galfx gal-${ev.key}"><span></span><span></span><span></span></div>
+      <p class="ev-text">${esc(ev.text)}</p>${ev.where ? `<p class="ev-where">${esc(ev.where)}</p>` : ''}${ev.dur ? `<p class="hint">Durata: ${ev.dur} turni.</p>` : ''}${ev.q !== undefined ? `<div class="actions"><button data-evgo="${ev.q},${ev.r}">Mostra sulla mappa</button></div>` : ''}`;
+    if (ev.type === 'dip') {
+      const o = ev.offer && (V.offers || []).find(x => x.id === ev.offer);
+      const f = ev.from !== undefined ? D.FACTIONS[V.seats[ev.from].fid] : null;
+      return `<header class="ev-head dip reveal"><span class="ev-ic">${G.icon('shake')}</span><div><small>Turno ${ev.turn} · Diplomazia</small><h2>${esc(ev.title)}</h2></div></header>
+        ${f ? `<div class="dipfrom" style="--c:${f.color}">${G.emblem(V.seats[ev.from].fid, 54)}<b>${esc(V.seats[ev.from].name)}</b></div>` : ''}
+        <p class="ev-text">${esc(ev.text)}</p>
+        ${o ? `<div class="actions"><button class="primary" data-dipyes="${o.id}">Accetta</button><button data-dipno="${o.id}">Rifiuta</button><button class="ghost" data-dipopen>Apri la diplomazia</button></div>` : ev.offer ? '<p class="hint">Hai già risposto a questa proposta, oppure è scaduta.</p>' : '<div class="actions"><button class="ghost" data-dipopen>Apri la diplomazia</button></div>'}`;
+    }
     if (ev.inv) {
       const I = ev.inv, side = (t, parts, roll, tot, cls) => `<div class="invside ${cls}"><h4>${t}</h4>${parts.map(x => `<div><span>${esc(x.n)}</span><b>${x.v >= 0 ? '+' : ''}${x.v}</b></div>`).join('')}<div class="dice"><span>Dado</span><b>${roll}</b></div><div class="tot"><span>Totale</span><b>${tot}</b></div></div>`;
       return `<header class="ev-head ${I.win ? 'win' : 'lose'} reveal"><span class="ev-ic">${G.icon('colony')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}: ${I.win ? 'vittoria' : 'respinta'}</h2></div></header>

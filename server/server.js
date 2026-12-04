@@ -133,6 +133,15 @@ async function api(req, res, url) {
     const g = E.newGame(code);
     const token = newToken();
     g.seats.push({ name: cleanName(body.name), fid: 0, ai: false, token, host: true });
+    // tutorial guidato: una partita già pronta contro un'IA facile in una galassia piccola
+    if (body.tutorial) {
+      const fid = Math.max(0, Math.min(3, +body.fid || 0));
+      g.seats[0].fid = fid;
+      g.seats.push({ name: 'IA ' + D.FACTIONS[(fid + 2) % 4].name, fid: (fid + 2) % 4, ai: true, token: newToken(), diff: 'easy', style: 'balanced' });
+      g.opts = { victory: 'std', size: 's', events: true };
+      g.tutorial = true;
+      E.startGame(g);
+    }
     games.set(code, g);
     scheduleSave();
     if (auth) auth.linkGame(user, code, token);
@@ -192,14 +201,21 @@ async function api(req, res, url) {
       if (g.seats.length >= 4) return send(res, 400, { error: 'Posti esauriti.' });
       const used = g.seats.map(x => x.fid);
       const fid = [0, 1, 2, 3].find(f => !used.includes(f));
-      g.seats.push({ name: 'IA ' + D.FACTIONS[fid].name, fid, ai: true, token: newToken() });
+      g.seats.push({ name: 'IA ' + D.FACTIONS[fid].name, fid, ai: true, token: newToken(), diff: 'normal', style: 'rnd' });
+    } else if (a === 'aiset') {
+      const t = +body.seat;
+      if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può configurare l\'IA.' });
+      if (!g.seats[t] || !g.seats[t].ai) return send(res, 400, { error: 'Posto non valido.' });
+      if (body.diff && D.AIDIFF[body.diff]) g.seats[t].diff = body.diff;
+      if (body.style && D.AISTYLE[body.style]) g.seats[t].style = body.style;
     } else if (a === 'remove') {
       const t = +body.seat;
       if (!isHost || !g.seats[t] || g.seats[t].host) return send(res, 403, { error: 'Non puoi rimuovere questo posto.' });
       g.seats.splice(t, 1);
     } else if (a === 'options') {
       if (!isHost) return send(res, 403, { error: 'Solo chi ha creato la partita può cambiare le opzioni.' });
-      g.opts = Object.assign({ victory: 'std', size: 'm' }, g.opts || {});
+      g.opts = Object.assign({ victory: 'std', size: 'm', events: true }, g.opts || {});
+      if (body.events !== undefined) g.opts.events = !!body.events;
       if (body.victory && D.VICTORY[body.victory]) g.opts.victory = body.victory;
       if (body.size && D.GALAXY[body.size]) g.opts.size = body.size;
     } else if (a === 'start') {

@@ -11,6 +11,42 @@
   D.GALAXY = { s: { n: 'Piccola', rad: 10, d: 'Partite rapide, scontri presto.' }, m: { n: 'Media', rad: 13, d: 'Equilibrata: spazio per espandersi.' }, l: { n: 'Grande', rad: 16, d: 'Esplorazione lunga, imperi vasti.' } };
   D.VICTORY = { std: { n: 'Standard', d: 'Vince chi arriva per primo a 180 punti dominio (o ha più punti al turno 120).' }, annihil: { n: 'Annientamento totale', d: 'Vince l\'ultima fazione rimasta: bisogna conquistare o distruggere tutte le colonie avversarie.' } };
   D.ANNIHIL_MAX_TURNS = 220;
+
+  // Difficoltà e strategie dell'intelligenza artificiale
+  D.AIDIFF = {
+    easy: { n: 'Facile', inc: 0.8, builds: -1, aggro: 45, d: 'Produce meno, costruisce piano e attacca i giocatori umani solo molto tardi. Accetta volentieri tregue e scambi.' },
+    normal: { n: 'Normale', inc: 1, builds: 0, aggro: 25, d: 'L\'avversario classico: si espande, ricerca e dopo il turno 25 attacca chi gli capita vicino.' },
+    hard: { n: 'Difficile', inc: 1.25, builds: 1, aggro: 14, d: 'Entrate +25%, un ordine di costruzione in più a turno, attacca presto e tratta solo se ci guadagna.' },
+  };
+  D.AISTYLE = {
+    rnd: { n: 'A sorpresa', d: 'La strategia viene scelta a caso all\'avvio e si scopre giocando.' },
+    balanced: { n: 'Equilibrata', d: 'Un po\' di tutto: colonie, ricerca, flotta e difese.' },
+    conquer: { n: 'Conquistatrice', d: 'Flotta numerosa, va presto a caccia di colonie nemiche. Difficile da convincere a firmare la pace.' },
+    expand: { n: 'Espansionista', d: 'Fonda colonie a ripetizione e punta su habitat e cibo.' },
+    science: { n: 'Scienziata', d: 'Laboratori prima di tutto: completa l\'albero delle ricerche e arriva presto all\'arma segreta.' },
+    trade: { n: 'Mercante', d: 'Mercati e raffinerie, propone scambi di risorse e cerca alleanze.' },
+  };
+
+  // Diplomazia: stato dei rapporti tra due fazioni
+  D.DIP = {
+    neutral: { n: 'Nessun accordo', d: 'Potete attaccarvi liberamente.' },
+    truce: { n: 'Tregua', d: 'Per alcuni turni nessuno dei due può attaccare l\'altro, nemmeno con carte o armi speciali. Alla scadenza si torna senza accordi.' },
+    alliance: { n: 'Alleanza', d: 'Non potete attaccarvi, vedete quello che vede l\'alleato e le vostre navi passano nei settori dell\'altro. Chi rompe l\'alleanza passa prima a una tregua di 3 turni.' },
+  };
+  D.TRUCE_TURNS = 8; D.BREAK_TRUCE = 3; D.OFFER_TURNS = 2;
+  D.TRADE_RES = ['cr', 'met', 'en', 'food', 'water', 'rare', 'sci'];
+  D.RES_VALUE = { cr: 1, met: 1, en: 1.2, food: 1, water: 1.2, rare: 3, sci: 1.5 };
+
+  // Eventi galattici casuali
+  D.GEVENTS = {
+    ion: { n: 'Tempesta ionica', dur: 3, d: 'Una tempesta di particelle cariche avvolge una regione della galassia: le navi al suo interno hanno metà dei passi e perdono 1 punto di scafo a ogni turno.' },
+    raid: { n: 'Incursione dei Predoni', dur: 0, d: 'Una banda di Predoni Umbrali compare vicino alle colonie della fazione più ricca di punti.' },
+    relic: { n: 'Scoperta aliena', dur: 0, d: 'I sensori rilevano una reliquia dei Precursori alla deriva: chi la recupera con una nave ottiene scienza, terre rare e una carta speciale rara.' },
+    crisis: { n: 'Crisi economica', dur: 3, d: 'I mercati della galassia crollano: le entrate di crediti di tutte le fazioni calano del 30%.' },
+    boom: { n: 'Boom dei commerci', dur: 3, d: 'Le rotte commerciali sono in fermento: le entrate di crediti di tutte le fazioni crescono del 30%.' },
+    meteor: { n: 'Pioggia di meteore', dur: 0, d: 'Uno sciame di meteore si frantuma nella galassia: compaiono nuovi campi di asteroidi da sfruttare.' },
+    flare: { n: 'Brillamento stellare', dur: 2, d: 'Le stelle eruttano energia: le colonie producono +3 energia ciascuna, ma le navi vicine a una stella (entro 1 settore) perdono 2 punti di scafo a turno.' },
+  };
   D.WIN_SCORE = 180;
   D.MAX_TURNS = 120;
 

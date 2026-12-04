@@ -1198,3 +1198,102 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .au-det summary{cursor:pointer;font:600 14px "Chakra Petch",sans-serif;color:#cdd7ea}
 .au-det .au-form{margin-top:10px}
 @media (max-width:520px){.au-who{flex-basis:100%}.au-bar button{flex:1}.au-rec{grid-template-columns:1fr}}
+
+/* ---------- versione 3.0: IA, diplomazia, eventi galattici ---------- */
+.aicfg{display:grid;gap:4px;margin-top:4px}
+.aicfg select{margin-top:0}
+#diplo{z-index:30}
+#evt{z-index:47}
+.dipm{width:min(820px,100%);border-color:#2f4670;animation:evIn .2s ease-out}
+.dipm .svhead .ic{color:#ffd66e}
+.dipm .svhead>div{flex:1}
+.dsec{font:600 13px "Chakra Petch",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#7fe3ff;margin:18px 0 8px}
+.dofr{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:6px}
+.dofr>div{flex:1;display:grid;gap:2px}
+.dofr span{color:#e6ecf7}.dofr small{color:var(--mut);font-size:12px}
+.dfac{border:1px solid var(--line);border-top:3px solid var(--c);border-radius:14px;padding:12px 14px;background:rgba(10,16,32,.55);margin-bottom:10px}
+.dfac.dead{opacity:.5}
+.dfh{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dfn{flex:1;min-width:180px;display:grid;gap:2px}
+.dfn b{font:600 17px "Chakra Petch",sans-serif}
+.dfn span{color:var(--mut);font-size:13px}
+.dfn .dai{color:#b9c6dc;font-size:12.5px}
+.relb{display:inline-flex;align-items:center;gap:5px;font:600 12px "Chakra Petch",sans-serif;font-style:normal;padding:3px 10px;border-radius:99px;border:1px solid rgba(255,95,109,.45);color:#ffb3ba;white-space:nowrap}
+.relb .ic{width:14px;height:14px}
+.relb.truce{border-color:rgba(127,227,255,.5);color:#a6ecff}
+.relb.alliance{border-color:rgba(143,224,122,.55);color:#b6f0a6;background:rgba(143,224,122,.08)}
+.dbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dbtns .ic{width:15px;height:15px;vertical-align:-3px}
+.dtrade{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.dtrade h5{margin:0 0 6px;font:600 13px "Chakra Petch",sans-serif;color:#cdd7ea}
+.dtrade .hint,.dtrade .actions{grid-column:1/-1;margin:0}
+.dtrade .actions{display:flex;gap:8px}
+.trin{display:grid;grid-template-columns:20px 1fr 84px;align-items:center;gap:6px;font-size:13px;margin-bottom:4px;position:relative}
+.trin .ri .ic{width:16px;height:16px}
+.trin input{min-height:34px;padding:4px 8px;font-size:14px}
+.trin small{grid-column:2/4;color:var(--mut);font-size:11px;margin-top:-4px;text-align:right}
+.dpairs{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14px}
+.relmini{display:inline-grid;place-items:center;vertical-align:-2px;margin-left:3px;font-style:normal}
+.relmini .ic{width:13px;height:13px}
+.relmini.alliance{color:#8fe07a}.relmini.truce{color:#7fe3ff}
+.gevchip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 10px;border-radius:99px;font-size:12.5px;border-color:rgba(150,170,255,.5);background:rgba(90,110,220,.14);color:#cdd8ff;white-space:nowrap}
+.gevchip .ic{width:15px;height:15px}
+.gevchip small{color:var(--mut);font:500 11px "IBM Plex Sans",sans-serif}
+.gevchip.gev-crisis{border-color:rgba(255,95,109,.5);background:rgba(255,95,109,.1);color:#ffc2c8}
+.gevchip.gev-boom{border-color:rgba(143,224,122,.5);background:rgba(143,224,122,.1);color:#c8f5bd}
+.gevchip.gev-flare{border-color:rgba(255,194,61,.55);background:rgba(255,194,61,.1);color:#ffe3a1}
+@media (max-width:1100px){.gevchip small{display:none}}
+.ev-head.gal{--ec:#9fb0ff}.ev-head.dip{--ec:#ffd66e}
+.ev-text{margin:14px 22px 0;font-size:16px;line-height:1.5;color:#e6ecf7}
+.ev-where{margin:8px 22px 0;color:#cfd7e6}
+.evm .actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 22px 4px}
+.evm>.hint{margin:6px 22px 0}
+.dipfrom{display:flex;align-items:center;gap:12px;margin:16px 22px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.dipfrom b{font:600 20px "Chakra Petch",sans-serif}
+.galfx{position:relative;height:120px;margin:16px 22px 0;border-radius:14px;overflow:hidden;border:1px solid rgba(150,170,255,.25);background:radial-gradient(ellipse at 50% 50%,#1b2350 0%,#070b18 70%)}
+.galfx span{position:absolute;border-radius:50%;filter:blur(2px)}
+.galfx span:nth-child(1){left:10%;top:20%;width:46%;height:70%;background:radial-gradient(circle,rgba(140,160,255,.55),transparent 70%);animation:galdrift 6s ease-in-out infinite alternate}
+.galfx span:nth-child(2){left:45%;top:5%;width:40%;height:80%;background:radial-gradient(circle,rgba(201,139,255,.45),transparent 70%);animation:galdrift 7s ease-in-out infinite alternate-reverse}
+.galfx span:nth-child(3){left:30%;top:40%;width:30%;height:50%;background:radial-gradient(circle,rgba(255,255,255,.35),transparent 70%);animation:galflash 1.6s steps(2) infinite}
+.galfx.gal-crisis span:nth-child(1){background:radial-gradient(circle,rgba(255,95,109,.55),transparent 70%)}
+.galfx.gal-boom span:nth-child(1),.galfx.gal-boom span:nth-child(2){background:radial-gradient(circle,rgba(243,207,90,.55),transparent 70%)}
+.galfx.gal-flare span:nth-child(1){background:radial-gradient(circle,rgba(255,170,60,.75),transparent 70%)}
+.galfx.gal-flare span:nth-child(3){background:radial-gradient(circle,rgba(255,240,180,.7),transparent 70%)}
+.galfx.gal-raid span:nth-child(1){background:radial-gradient(circle,rgba(255,154,60,.6),transparent 70%)}
+.galfx.gal-relic span:nth-child(3){background:radial-gradient(circle,rgba(255,214,110,.8),transparent 70%);animation:galpulse 1.8s ease-in-out infinite}
+.galfx.gal-meteor span:nth-child(3){width:6px;height:6px;left:80%;top:10%;background:#fff;box-shadow:0 0 12px 4px rgba(255,255,255,.7);animation:galmeteor 1.4s linear infinite}
+@keyframes galdrift{from{transform:translate(-6%,0) scale(1)}to{transform:translate(8%,6%) scale(1.15)}}
+@keyframes galflash{0%{opacity:.1}50%{opacity:.9}}
+@keyframes galpulse{50%{transform:scale(1.3);opacity:.6}}
+@keyframes galmeteor{from{transform:translate(0,0)}to{transform:translate(-520px,160px)}}
+@media (prefers-reduced-motion:reduce){.galfx span{animation:none!important}}
+/* tutorial guidato */
+.tutbtn{border-color:rgba(255,214,110,.5);color:#ffe3a1;background:rgba(255,214,110,.07)}
+.coach{position:fixed;left:16px;top:84px;z-index:30;width:min(360px,calc(100vw - 32px));background:linear-gradient(165deg,rgba(28,38,70,.97),rgba(12,18,36,.97));border:1px solid rgba(255,214,110,.55);border-radius:16px;padding:14px 16px;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 24px rgba(255,214,110,.12);animation:evIn .25s ease-out}
+.coach.hidden{display:none}
+.coach-top{display:flex;align-items:center;justify-content:space-between}
+.coach-n{font:600 12px "Chakra Petch",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffd66e}
+.coach-top button{min-height:30px;padding:4px}
+.coach-top .ic{width:16px;height:16px}
+.coach .bar{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin:8px 0 10px;overflow:hidden}
+.coach .bar i{display:block;height:100%;background:#ffd66e;transition:width .3s}
+.coach h3{margin:0 0 6px;font-size:20px}
+.coach p{margin:0 0 8px;font-size:14.5px;line-height:1.5;color:#dfe6f3}
+.coach-wait{display:flex;gap:6px;align-items:center;color:#ffd66e!important;font-size:13px!important}
+.coach-wait .ic{width:15px;height:15px}
+.coach-btns{display:flex;justify-content:space-between;gap:8px}
+.coach-hl{outline:2.5px solid #ffd66e!important;outline-offset:3px;animation:coachpulse 1.2s ease-in-out infinite;position:relative;z-index:2}
+@keyframes coachpulse{50%{outline-color:rgba(255,214,110,.25);box-shadow:0 0 22px rgba(255,214,110,.45)}}
+@media (max-width:700px){.coach{top:auto;bottom:12px;left:8px}}
+.aicfg label{display:grid;gap:2px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.aicfg select{width:100%;text-transform:none;letter-spacing:0}
+.gevbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 520px);z-index:3}
+.gevbar:empty{display:none}
+.gevchip{box-shadow:0 6px 18px rgba(0,0,0,.45);backdrop-filter:blur(6px);background:rgba(30,40,90,.75)}
+@media (max-width:900px){.gevbar{top:auto;bottom:60px;max-width:94%}}
+.gevbar{left:250px;transform:none;justify-content:flex-start;max-width:calc(100% - 640px)}
+.gevbar .gevchip small{display:none}
+@media (max-width:900px){.gevbar{left:50%;transform:translateX(-50%);max-width:94%}}
+.coach{top:auto;bottom:16px}
+@media (max-width:1750px){.top-actions{gap:5px}.top-actions button{padding:7px 10px;font-size:13px;min-height:36px}.turninfo .vmode{display:none}.brand b{white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:560px){.dtrade{grid-template-columns:1fr}}

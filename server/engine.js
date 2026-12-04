@@ -9,6 +9,254 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i 
 const weighted = obj => { const e = Object.entries(obj); let t = e.reduce((s, [, w]) => s + w, 0) * Math.random(); for (const [k, w] of e) { if ((t -= w) <= 0) return k; } return e[0][0]; };
 const hasMod = (u, id) => !!(u && u.mods && u.mods.includes(id));
 const modFx = (u, k) => ((u && u.mods) || []).reduce((t, id) => t + (D.SPECIALS[id].fx[k] || 0), 0) + ((u && u.up) || []).reduce((t, id) => t + (D.UPGRADES[id].fx[k] || 0), 0);
+
+// ---------- diplomazia ----------
+const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+function relOf(g, a, b) {
+  if (a === b) return 'self';
+  if (a === null || a === undefined || b === null || b === undefined || a < 0 || b < 0) return 'neutral';
+  const r = (g.dip || {})[pairKey(a, b)];
+  return r ? r.st : 'neutral';
+}
+// t è un bersaglio lecito per s? (gli alieni sempre; tregua e alleanza proteggono)
+function foe(g, s, t) {
+  if (t === s || t === null || t === undefined) return false;
+  if (t < 0 || s < 0) return true;
+  const r = relOf(g, s, t);
+  return r !== 'truce' && r !== 'alliance';
+}
+const allied = (g, a, b) => a === b || relOf(g, a, b) === 'alliance';
+function setRel(g, a, b, st, until) {
+  g.dip = g.dip || {};
+  if (st === 'neutral') delete g.dip[pairKey(a, b)];
+  else g.dip[pairKey(a, b)] = { st, since: g.turn, until: until || null };
+}
+const resVal = r => Object.entries(r || {}).reduce((t, [k, v]) => t + (D.RES_VALUE[k] || 0) * v, 0);
+function cleanRes(r) {
+  const o = {};
+  for (const k of D.TRADE_RES) { const v = Math.floor(+((r || {})[k]) || 0); if (v > 0) o[k] = Math.min(v, 9999); }
+  return o;
+}
+const resText = r => Object.entries(r || {}).map(([k, v]) => `${v} ${D.RES_NAME[k].toLowerCase()}`).join(', ');
+function offerText(o) {
+  if (o.kind === 'truce') return `tregua di ${D.TRUCE_TURNS} turni`;
+  if (o.kind === 'alliance') return 'alleanza';
+  const gv = resText(o.give), gt = resText(o.get);
+  if (gv && gt) return `scambio di ${gv} in cambio di ${gt}`;
+  if (gv) return `tributo di ${gv}`;
+  return `richiesta di ${gt}`;
+}
+function military(g, s) { return g.units.filter(u => u.s === s && u.atk > 0).reduce((t, u) => t + u.atk * 2 + u.hp / 2, 0); }
+function notify(g, s, title, text, extra) { return pushEvent(g, s, Object.assign({ type: 'dip', title, text }, extra || {})); }
+
+function diplo(g, s, a) {
+  if (g.phase !== 'play') return 'La partita non è in corso.';
+  const pl = g.players[s];
+  if (!pl || !pl.alive) return 'La tua fazione è fuori dalla partita.';
+  g.offers = g.offers || [];
+  const me = g.seats[s].name;
+  if (a.type === 'dipPropose') {
+    const t = +a.to;
+    if (!(t >= 0 && t < g.players.length) || t === s || !g.players[t].alive) return 'Fazione non valida.';
+    const kind = a.kind, rel = relOf(g, s, t);
+    if (!['truce', 'alliance', 'trade'].includes(kind)) return 'Proposta non valida.';
+    if (kind === 'truce' && rel !== 'neutral') return rel === 'truce' ? 'Avete già una tregua in corso.' : 'Siete già alleati.';
+    if (kind === 'alliance' && rel === 'alliance') return 'Siete già alleati.';
+    if (g.offers.filter(o => o.from === s).length >= 4) return 'Hai già 4 proposte in attesa: aspetta le risposte.';
+    if (g.offers.some(o => o.from === s && o.to === t && o.kind === kind && kind !== 'trade')) return 'Hai già fatto questa proposta: aspetta la risposta.';
+    const give = kind === 'trade' ? cleanRes(a.give) : {}, get = kind === 'trade' ? cleanRes(a.get) : {};
+    if (kind === 'trade' && !Object.keys(give).length && !Object.keys(get).length) return 'Indica cosa offri e cosa chiedi.';
+    if (!R.canAfford(pl.res, give)) return 'Non hai le risorse che offri.';
+    const o = { id: (g.offerSeq = (g.offerSeq || 0) + 1), from: s, to: t, kind, give, get, turn: g.turn, exp: g.turn + D.OFFER_TURNS };
+    g.offers.push(o);
+    log(g, `${me} propone a ${g.seats[t].name}: ${offerText(o)}.`, s);
+    if (g.seats[t].ai) aiAnswer(g, o);
+    else notify(g, t, 'Proposta diplomatica', `${me} (${D.FACTIONS[g.seats[s].fid].name}) ti propone: ${offerText(o)}.`, { offer: o.id, from: s });
+    return null;
+  }
+  if (a.type === 'dipAnswer') {
+    const o = g.offers.find(x => x.id === +a.id && x.to === s);
+    if (!o) return 'La proposta non è più valida.';
+    return resolveOffer(g, o, !!a.yes);
+  }
+  if (a.type === 'dipCancel') {
+    const o = g.offers.find(x => x.id === +a.id && x.from === s);
+    if (!o) return 'Proposta non trovata.';
+    g.offers = g.offers.filter(x => x !== o);
+    return null;
+  }
+  if (a.type === 'dipBreak') {
+    const t = +a.to;
+    if (relOf(g, s, t) !== 'alliance') return 'Non siete alleati.';
+    setRel(g, s, t, 'truce', g.turn + D.BREAK_TRUCE);
+    log(g, `${me} rompe l'alleanza con ${g.seats[t].name}: per ${D.BREAK_TRUCE} turni resta una tregua.`, s);
+    notify(g, t, 'Alleanza rotta', `${me} ha rotto l'alleanza. Per ${D.BREAK_TRUCE} turni resta una tregua, poi potrà attaccarti.`);
+    return null;
+  }
+  return 'Azione diplomatica sconosciuta.';
+}
+function resolveOffer(g, o, yes, why) {
+  const A = g.seats[o.from].name, B = g.seats[o.to].name;
+  if (!yes) {
+    g.offers = g.offers.filter(x => x !== o);
+    log(g, `${B} rifiuta la proposta di ${A} (${offerText(o)}).`, o.to);
+    notify(g, o.from, 'Proposta rifiutata', `${B} ha rifiutato: ${offerText(o)}.${why ? ' ' + why : ''}`);
+    return null;
+  }
+  const pa = g.players[o.from], pb = g.players[o.to];
+  if (o.kind === 'trade') {
+    if (!R.canAfford(pa.res, o.give)) { g.offers = g.offers.filter(x => x !== o); return `${A} non ha più le risorse offerte: la proposta è annullata.`; }
+    if (!R.canAfford(pb.res, o.get)) return 'Non hai le risorse richieste.';
+    for (const [k, v] of Object.entries(o.give)) { pa.res[k] -= v; pb.res[k] += v; }
+    for (const [k, v] of Object.entries(o.get)) { pb.res[k] -= v; pa.res[k] += v; }
+  } else if (o.kind === 'truce') setRel(g, o.from, o.to, 'truce', g.turn + D.TRUCE_TURNS);
+  else setRel(g, o.from, o.to, 'alliance');
+  g.offers = g.offers.filter(x => x !== o && !(o.kind !== 'trade' && x.kind !== 'trade' && pairKey(x.from, x.to) === pairKey(o.from, o.to)));
+  log(g, `${B} accetta la proposta di ${A}: ${offerText(o)}.`, o.to);
+  notify(g, o.from, 'Proposta accettata', `${B} ha accettato: ${offerText(o)}.`);
+  return null;
+}
+
+// l'IA valuta una proposta: [accetta, motivo del rifiuto]
+function aiWants(g, ai, o) {
+  const seat = g.seats[ai], st = seat.style || 'balanced', df = seat.diff || 'normal';
+  const myMil = military(g, ai) + 1, hisMil = military(g, o.from);
+  const myScore = score(g, ai) + 1, hisScore = score(g, o.from);
+  const r = Math.random();
+  if (o.kind === 'trade') {
+    const pay = resVal(o.get), gain = resVal(o.give);
+    if (!R.canAfford(g.players[ai].res, o.get)) return [false, 'Non ha abbastanza risorse.'];
+    if (!pay) return [true];
+    if (!gain) {
+      const ok = hisMil > myMil * (st === 'conquer' ? 2.2 : 1.5) && pay <= 40 + g.turn;
+      return [ok, 'Non si lascia intimidire.'];
+    }
+    let th = st === 'trade' ? 0.95 : st === 'conquer' ? 1.3 : 1.12;
+    th += df === 'hard' ? 0.1 : df === 'easy' ? -0.15 : 0;
+    if (allied(g, ai, o.from)) th -= 0.1;
+    return [gain >= pay * th, 'Lo scambio non le conviene.'];
+  }
+  const bonus = { trade: 0.3, science: 0.2, expand: 0.1, balanced: 0, conquer: -0.35 }[st] || 0;
+  const dfb = df === 'easy' ? 0.25 : df === 'hard' ? -0.15 : 0;
+  if (o.kind === 'truce') {
+    const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
+    return [r < p, 'Per ora preferisce tenersi le mani libere.'];
+  }
+  const rel = (g.dip || {})[pairKey(ai, o.from)];
+  if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
+  const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
+  return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
+}
+function aiAnswer(g, o) {
+  const [ok, why] = aiWants(g, o.to, o);
+  resolveOffer(g, o, ok, ok ? '' : why);
+}
+// l'IA prende l'iniziativa: tregue quando è in difficoltà, scambi, alleanze
+function aiDiplomacy(g, s) {
+  const pl = g.players[s], seat = g.seats[s], st = seat.style || 'balanced';
+  if (g.turn - (pl.lastDip || -9) < 4 || g.turn < 5) return;
+  const others = g.players.map((p, i) => i).filter(i => i !== s && g.players[i].alive);
+  const propose = (to, kind, give, get) => { pl.lastDip = g.turn; return diplo(g, s, { type: 'dipPropose', to, kind, give, get }); };
+  // colpita di recente da qualcuno più forte: chiede una tregua
+  for (const t of others) {
+    const hit = (pl.hitBy || {})[t];
+    if (hit && g.turn - hit <= 2 && relOf(g, s, t) === 'neutral' && st !== 'conquer' && military(g, t) > military(g, s) * 1.1) return propose(t, 'truce');
+  }
+  // tregua lunga: propone un'alleanza
+  for (const t of others) {
+    const r = (g.dip || {})[pairKey(s, t)];
+    if (r && r.st === 'truce' && g.turn - r.since >= 4 && st !== 'conquer' && Math.random() < (st === 'trade' ? 0.5 : 0.2)) return propose(t, 'alliance');
+  }
+  // scambio: offre ciò che abbonda per ciò che manca
+  if (st === 'trade' || Math.random() < 0.25) {
+    const net = playerTotals(g, s).net;
+    const rich = D.TRADE_RES.filter(k => pl.res[k] > 120).sort((a, b) => pl.res[b] - pl.res[a])[0];
+    const poor = D.TRADE_RES.filter(k => k !== rich && (net[k] < 0 || pl.res[k] < 15)).sort((a, b) => net[a] - net[b])[0];
+    const t = others.filter(i => foe(g, s, i) === false || st === 'trade' || Math.random() < 0.5).sort(() => Math.random() - 0.5)[0];
+    if (rich && poor && t !== undefined && !g.offers.some(o => o.from === s)) {
+      const giveN = 30, getN = Math.max(5, Math.round(giveN * D.RES_VALUE[rich] / D.RES_VALUE[poor] * 0.8));
+      return propose(t, 'trade', { [rich]: giveN }, { [poor]: getN });
+    }
+  }
+  // una tregua con chi non ha accordi, ogni tanto
+  if (st !== 'conquer' && Math.random() < 0.12) {
+    const t = others.filter(i => relOf(g, s, i) === 'neutral')[0];
+    if (t !== undefined) return propose(t, 'truce');
+  }
+}
+
+// ---------- eventi galattici ----------
+const gevOn = (g, id) => (g.gev || []).find(e => e.id === id && e.start <= g.turn && e.end >= g.turn);
+function inStorm(g, u) { const e = gevOn(g, 'ion'); return e && dist(u, e) <= e.rad; }
+function startGalEvent(g, forced) {
+  g.gev = g.gev || [];
+  const hexes = Object.values(g.hexes);
+  const caps = g.players.map(p => g.hexes[p.capital]);
+  const farFromCaps = h => caps.every(c => dist(c, h) >= 3);
+  const free = h => !h.obj && !h.neb && !g.units.some(u => u.q === h.q && u.r === h.r);
+  const pool = Object.keys(D.GEVENTS).filter(k => !gevOn(g, k) && !(k === 'crisis' && gevOn(g, 'boom')) && !(k === 'boom' && gevOn(g, 'crisis')));
+  if (forced && !pool.includes(forced)) return null;
+  const id = forced || pick(pool);
+  const E0 = D.GEVENTS[id];
+  const ev = { id, start: g.turn, end: g.turn + Math.max(0, E0.dur - 1) };
+  let where = '';
+  if (id === 'ion') {
+    const c = pick(hexes.filter(h => farFromCaps(h) && dist(h, { q: 0, r: 0 }) <= g.radius - 2));
+    if (!c) return null;
+    Object.assign(ev, { q: c.q, r: c.r, rad: 3 });
+    where = `La tempesta è centrata su ${placeOf(c)} e si estende per 3 settori.`;
+  } else if (id === 'raid') {
+    const alive = g.players.map((p, i) => i).filter(i => g.players[i].alive);
+    if (!alive.length) return null;
+    const v = alive.sort((a, b) => score(g, b) - score(g, a))[0];
+    const cols = hexes.filter(h => h.obj && h.obj.owner === v && h.obj.col);
+    const col = cols.find(h => key(h.q, h.r) !== g.players[v].capital) || cols[0];
+    if (!col) return null;
+    const spots = hexes.filter(h => dist(h, col) === 2 && passable(g, h, -1) && !g.units.some(u => u.q === h.q && u.r === h.r) && !(h.obj && h.obj.kind === 'star'));
+    const n = Math.min(spots.length, 2 + (g.turn > 40 ? 1 : 0));
+    if (!n) return null;
+    for (const sp of shuffle(spots).slice(0, n)) addAlien(g, 'umb', sp.q, sp.r);
+    Object.assign(ev, { q: col.q, r: col.r, victim: v });
+    where = `${n} navi predone puntano sulla colonia di ${g.seats[v].name} su ${col.obj.name}.`;
+    report(g, v, `Incursione dei Predoni: ${n} navi nemiche vicino a ${col.obj.name}!`);
+  } else if (id === 'relic') {
+    const c = pick(hexes.filter(h => free(h) && farFromCaps(h)));
+    if (!c) return null;
+    c.obj = { kind: 'wreck', name: 'Reliquia dei Precursori', age: 0, alien: true, relic: true };
+    Object.assign(ev, { q: c.q, r: c.r });
+    where = `La reliquia è alla deriva in ${placeOf(c)}: il primo che la recupera con una nave ottiene il bottino.`;
+    for (let i = 0; i < g.players.length; i++) revealAround(g, i, c, 0);
+  } else if (id === 'meteor') {
+    const spots = shuffle(hexes.filter(h => free(h) && farFromCaps(h))).slice(0, 3);
+    if (!spots.length) return null;
+    for (const h of spots) { h.obj = { kind: 'asteroids', name: 'Meteore ' + genName(), dens: 2 + rnd(2) }; D.fieldInit(h.obj); }
+    where = `Nuovi campi di asteroidi: ${spots.map(h => placeOf(h)).join(', ')}.`;
+    ev.spots = spots.map(h => key(h.q, h.r));
+  }
+  if (E0.dur) g.gev.push(ev);
+  g.lastGev = g.turn;
+  g.gevHist = (g.gevHist || []).concat([{ id, turn: g.turn, end: ev.end, where }]).slice(-10);
+  log(g, `Evento galattico: ${E0.n}. ${where}`.trim());
+  g.seats.forEach((x, i) => { if (!x.ai) pushEvent(g, i, { type: 'gal', key: id, title: E0.n, text: E0.d, where, dur: E0.dur, q: ev.q, r: ev.r }); });
+  return ev;
+}
+// inizio di un nuovo giro: scadenze diplomatiche ed eventi
+function newRound(g) {
+  for (const [k, r] of Object.entries(g.dip || {})) {
+    if (r.until && r.until <= g.turn) {
+      delete g.dip[k];
+      const [a, b] = k.split('|').map(Number);
+      log(g, `La tregua tra ${g.seats[a].name} e ${g.seats[b].name} è scaduta.`);
+      notify(g, a, 'Tregua scaduta', `La tregua con ${g.seats[b].name} è finita: ora potete di nuovo attaccarvi.`);
+      notify(g, b, 'Tregua scaduta', `La tregua con ${g.seats[a].name} è finita: ora potete di nuovo attaccarvi.`);
+    }
+  }
+  g.offers = (g.offers || []).filter(o => o.exp >= g.turn && g.players[o.from].alive && g.players[o.to].alive);
+  for (const e of (g.gev || []).filter(e => e.end < g.turn)) log(g, `Fine dell'evento galattico: ${D.GEVENTS[e.id].n}.`);
+  g.gev = (g.gev || []).filter(e => e.end >= g.turn);
+  const on = !g.opts || g.opts.events !== false;
+  if (on && g.turn >= 6 && g.turn - (g.lastGev || 0) >= 4 && Math.random() < 0.35) startGalEvent(g);
+}
 const RES0 = () => ({ cr: 0, met: 0, en: 0, food: 0, water: 0, rare: 0, sci: 0 });
 
 const SYL = ['ka', 've', 'lo', 'mi', 'ra', 'tor', 'xen', 'ul', 'phi', 'dra', 'nos', 'ce', 'ta', 'rion', 'sa', 'bel', 'ix', 'or', 'quel', 'zar', 'an', 'the', 'mu', 'ky'];
@@ -174,6 +422,13 @@ function startGame(g) {
   const n = g.seats.length;
   g.opts = Object.assign({ victory: 'std', size: 'm' }, g.opts || {});
   g.radius = D.GALAXY[g.opts.size].rad;
+  g.dip = {}; g.offers = []; g.gev = []; g.gevHist = [];
+  const styles = Object.keys(D.AISTYLE).filter(k => k !== 'rnd');
+  for (const seat of g.seats) if (seat.ai) {
+    seat.diff = D.AIDIFF[seat.diff] ? seat.diff : 'normal';
+    seat.style0 = D.AISTYLE[seat.style] ? seat.style : 'rnd';
+    seat.style = seat.style0 === 'rnd' ? pick(styles) : seat.style0;
+  }
   const { hexes, homes } = genMap(n, g.radius);
   g.hexes = hexes;
   g.units = [];
@@ -229,9 +484,12 @@ function visibleSet(g, s) {
       if (g.hexes[k]) vis.add(k);
     }
   };
-  for (const u of g.units) if (u.s === s) addR(u, D.SHIPS[u.type].vis + D.mod(fac, 'vision') + modFx(u, 'vis'));
+  // gli alleati condividono quello che vedono
+  const sees = o => o === s || (o !== null && o !== undefined && o >= 0 && allied(g, s, o));
+  const facOf = o => (o === s ? fac : R.faction(g.players[o]));
+  for (const u of g.units) if (sees(u.s)) addR(u, D.SHIPS[u.type].vis + D.mod(facOf(u.s), 'vision') + modFx(u, 'vis'));
   for (const h of Object.values(g.hexes)) {
-    if (h.obj && h.obj.owner === s) addR(h, R.colonyStats(h.obj, fac).vis);
+    if (h.obj && sees(h.obj.owner) && h.obj.col) addR(h, R.colonyStats(h.obj, facOf(h.obj.owner)).vis);
   }
   return vis;
 }
@@ -256,6 +514,10 @@ function playerTotals(g, s) {
     for (const k in tot.net) tot.net[k] += st.net[k];
     tot.store += st.store; tot.hand += st.hand; tot.cp += st.cp; tot.factories += st.factories; tot.buildings += st.buildings;
   }
+  // eventi galattici sulle entrate
+  if (gevOn(g, 'flare')) tot.net.en += 3 * tot.colonies.length;
+  const crm = gevOn(g, 'crisis') ? 0.7 : gevOn(g, 'boom') ? 1.3 : 1;
+  if (crm !== 1 && tot.net.cr > 0) tot.net.cr = Math.round(tot.net.cr * crm);
   for (const u of g.units) {
     if (u.s === s && u.mining) {
       const h = g.hexes[key(u.q, u.r)];
@@ -282,7 +544,7 @@ function collectIncome(g, s, mult) {
   for (const k in net) {
     let v = net[k];
     if (blackout && v > 0 && k !== 'en') v = Math.floor(v / 2);
-    v = Math.round(v * (mult || 1));
+    if (v > 0) v = Math.round(v * (mult || 1));
     pl.res[k] = Math.max(0, pl.res[k] + v);
     if (D.CAPPED.includes(k)) pl.res[k] = Math.min(tot.store, pl.res[k]);
   }
@@ -354,7 +616,7 @@ function progressShipyards(g, s) {
     const st = R.colonyStats(p, fac);
     const docks = D.DOCKS[Math.min(3, st.port)] || 0;
     if (!docks) continue;
-    const enemy = g.units.some(u => u.q === h.q && u.r === h.r && u.s !== s && u.atk > 0);
+    const enemy = g.units.some(u => u.q === h.q && u.r === h.r && foe(g, s, u.s) && u.atk > 0);
     if (enemy) { report(g, s, `Il cantiere di ${p.name} è bloccato: navi nemiche in orbita.`); continue; }
     for (const it of p.col.yard.slice(0, docks)) it.left--;
     for (const it of p.col.yard.filter(x => x.left <= 0)) {
@@ -377,7 +639,7 @@ function fireSilos(g, s) {
     if (!p || p.owner !== s || !p.col) continue;
     const st = R.colonyStats(p, fac);
     if (!st.silo) continue;
-    const tg = g.units.filter(u => u.s !== s && dist(u, h) <= 1).sort((a, b) => a.hp - b.hp).slice(0, 2);
+    const tg = g.units.filter(u => foe(g, s, u.s) && dist(u, h) <= 1).sort((a, b) => a.hp - b.hp).slice(0, 2);
     for (const u of tg) {
       u.hp -= st.silo;
       if (u.hp <= 0) { killUnit(g, u); g.players[s].stats.kills++; report(g, s, `I silos di ${p.name} distruggono ${unitName(u)}.`); log(g, `I silos di ${p.name} (${nameOf(g, s)}) distruggono ${unitName(u)}.`, s); if (u.s >= 0) report(g, u.s, `${unitName(u)} distrutto dai silos missilistici di ${p.name}.`); }
@@ -484,7 +746,8 @@ function beginTurn(g, s) {
   const pl = g.players[s];
   if (!pl.alive) return;
   const fac = R.faction(pl);
-  const tot = collectIncome(g, s);
+  const seat = g.seats[s];
+  const tot = collectIncome(g, s, seat.ai ? (D.AIDIFF[seat.diff || 'normal'] || D.AIDIFF.normal).inc : 1);
   pl.cp = tot.cpMax;
   pl.handSize = tot.handSize;
   if (pl.hand.length < tot.handSize) drawCards(pl, tot.handSize - pl.hand.length);
@@ -493,6 +756,15 @@ function beginTurn(g, s) {
     u.attacked = false; u.acted = false; u.jumped = false;
     if (modFx(u, 'regen')) u.hp = Math.min(u.max, u.hp + modFx(u, 'regen'));
   }
+  // eventi galattici sulle navi
+  const flare = gevOn(g, 'flare') && Object.values(g.hexes).filter(h => h.obj && h.obj.kind === 'star');
+  let stormed = 0, burned = 0;
+  for (const u of g.units) if (u.s === s) {
+    if (inStorm(g, u)) { u.mp = Math.max(1, Math.floor(u.mp / 2)); u.hp = Math.max(1, u.hp - 1); stormed++; }
+    if (flare && flare.some(h => dist(h, u) <= 1)) { u.hp = Math.max(1, u.hp - 2); burned++; }
+  }
+  if (stormed) report(g, s, `Tempesta ionica: ${stormed} ${stormed === 1 ? 'nave ha' : 'navi hanno'} metà dei passi e perde 1 punto di scafo.`);
+  if (burned) report(g, s, `Brillamento stellare: ${burned} ${burned === 1 ? 'nave vicina' : 'navi vicine'} a una stella ${burned === 1 ? 'perde' : 'perdono'} 2 punti di scafo.`);
   progressBuilds(g, s);
   progressShipyards(g, s);
   fireSilos(g, s);
@@ -529,7 +801,7 @@ function nextSeat(g) {
   let s = g.cur;
   for (let i = 0; i < n; i++) {
     s = (s + 1) % n;
-    if (s === 0) { aliensTurn(g); g.turn++; }
+    if (s === 0) { aliensTurn(g); g.turn++; newRound(g); }
     if (g.players[s].alive) return s;
   }
   return g.cur;
@@ -582,6 +854,7 @@ function checkVictory(g, roundEnd) {
   if (!annihil && roundEnd && best !== null && scores[best] >= D.WIN_SCORE) w = best; // il round si chiude sempre: tutti giocano lo stesso numero di turni
   else if (g.turn > (annihil ? D.ANNIHIL_MAX_TURNS : D.MAX_TURNS)) w = best;
   else if (alive.length === 1 && g.seats.length > 1) w = alive[0];
+  else if (annihil && alive.length > 1 && alive.every(a => alive.every(b => allied(g, a, b)))) { w = best; log(g, 'Le fazioni rimaste sono tutte alleate: l\'alleanza domina la galassia.'); }
   else if (alive.length === 0) w = -1;
   else if (!alive.some(i => !g.seats[i].ai)) w = best;
   if (w !== null) {
@@ -597,7 +870,7 @@ function unitAt(g, q, r) { return g.units.filter(u => u.q === q && u.r === r); }
 function passable(g, h, s) {
   if (!h) return false;
   if (h.obj && (h.obj.kind === 'star' || h.obj.kind === 'nest')) return false;
-  return !g.units.some(u => u.q === h.q && u.r === h.r && u.s !== s);
+  return !g.units.some(u => u.q === h.q && u.r === h.r && u.s !== s && !allied(g, s, u.s));
 }
 
 function reachable(g, u) {
@@ -629,10 +902,10 @@ function reachable(g, u) {
 function hostileTargets(g, s, h) {
   // cosa si può attaccare in un esagono
   const t = [];
-  for (const u of g.units) if (u.q === h.q && u.r === h.r && u.s !== s) t.push({ kind: 'unit', u });
+  for (const u of g.units) if (u.q === h.q && u.r === h.r && foe(g, s, u.s)) t.push({ kind: 'unit', u });
   if (h.obj && h.obj.kind === 'nest') t.push({ kind: 'nest' });
   if (h.obj && h.obj.natives && h.obj.natives.hp > 0) t.push({ kind: 'natives' });
-  if (h.obj && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== s && h.obj.col) t.push({ kind: 'colony' });
+  if (h.obj && foe(g, s, h.obj.owner) && h.obj.col) t.push({ kind: 'colony' });
   return t;
 }
 
@@ -781,6 +1054,8 @@ function combatRoll(g, a, h, tg, support) {
 }
 
 function damageTarget(g, s, h, tg, dmg, attacker) {
+  const vo = tg.kind === 'unit' ? tg.u.s : tg.kind === 'colony' && h.obj ? h.obj.owner : null;
+  if (s >= 0 && vo !== null && vo !== undefined && vo >= 0 && vo !== s) { const vp = g.players[vo]; vp.hitBy = vp.hitBy || {}; vp.hitBy[s] = g.turn; }
   if (tg.kind === 'unit') {
     tg.u.hp -= dmg;
     if (tg.u.hp <= 0) {
@@ -881,9 +1156,9 @@ function doInvade(g, s, u) {
   const h = g.hexes[key(u.q, u.r)];
   const p = h.obj;
   if (!p || !(p.kind === 'planet' || p.kind === 'moon')) return 'Le truppe possono sbarcare solo su un pianeta o un satellite.';
-  const enemyCol = p.col && p.owner !== null && p.owner !== undefined && p.owner !== s;
+  const enemyCol = p.col && foe(g, s, p.owner);
   if (!enemyCol && !p.natives) return 'Qui non c\'è niente da invadere: serve una colonia nemica o un pianeta con nativi.';
-  if (g.units.some(x => x.q === h.q && x.r === h.r && x.s !== s && x.atk > 0)) return 'Prima libera l\'orbita: ci sono navi nemiche armate.';
+  if (g.units.some(x => x.q === h.q && x.r === h.r && foe(g, s, x.s) && x.atk > 0)) return 'Prima libera l\'orbita: ci sono navi nemiche armate.';
   const troops = g.units.filter(x => x.s === s && x.q === h.q && x.r === h.r && D.SHIPS[x.type] && D.SHIPS[x.type].gatk && !x.acted);
   if (!troops.length) return 'Nessuna truppa pronta a sbarcare in quest\'orbita.';
   return withAct(g, () => {
@@ -1034,16 +1309,19 @@ function salvage0(g, s, h, mult) {
   const m = (mult || 1) * D.mod(R.faction(pl), 'salvage');
   const loot = { cr: 10 + rnd(16), met: 8 + rnd(13), rare: rnd(5), sci: 3 + rnd(6) };
   if (h.obj.alien) { loot.rare += 4; loot.sci += 8; }
+  const relic = !!h.obj.relic;
+  if (relic) { loot.cr += 20; loot.rare += 8; loot.sci += 25; }
   const parts = [];
   for (const k in loot) { const v = Math.round(loot[k] * m); if (v > 0) { pl.res[k] += v; parts.push(v + ' ' + D.RES_NAME[k].toLowerCase()); addLoot(g, s, k, v); } }
   let extra = '';
   if (Math.random() < 0.3) { const c = pick(D.MARKET_POOL); pl.hand.push(c); extra = ` e la carta «${D.CARDS[c].n}»`; addLoot(g, s, 'card', c); }
   pl.stats.salvage++;
   log(g, `${g.seats[s].name} recupera ${h.obj.name}: ${parts.join(', ')}${extra}.`, s);
-  if (Math.random() < (h.obj.alien ? 0.6 : 0.25)) giveSpecial(g, s, h.obj.alien ? 'r' : null, 'dal relitto');
+  if (relic) { giveSpecial(g, s, 'r', 'dalla reliquia dei Precursori'); log(g, `${g.seats[s].name} si impossessa della Reliquia dei Precursori!`, s); }
+  else if (Math.random() < (h.obj.alien ? 0.6 : 0.25)) giveSpecial(g, s, h.obj.alien ? 'r' : null, 'dal relitto');
   const nm = h.obj.name;
   h.obj = null;
-  if (Math.random() < 0.15) {
+  if (!relic && Math.random() < 0.15) {
     const spot = neighbors(h.q, h.r).map(([q, r]) => g.hexes[key(q, r)]).find(n => n && !n.obj && !g.units.some(u => u.q === n.q && u.r === n.r));
     if (spot) { addAlien(g, 'umb', spot.q, spot.r); log(g, `Un'imboscata di Predoni Umbrali attendeva tra i resti di ${nm}!`, s); addLoot(g, s, 'note', 'Attenzione: un\'imboscata di Predoni Umbrali attendeva tra i resti!'); }
   }
@@ -1088,7 +1366,7 @@ function useAbility(g, s, a) {
         addLoot(g, s, 'pts', 6);
         report(g, owner, `Il ${sd.n} di ${g.seats[s].name} ha polverizzato la tua colonia su ${o.name}.`);
       }
-      for (const x of g.units.filter(x => x.q === h.q && x.r === h.r && x.s !== s)) { x.hp -= 8; if (x.hp <= 0) killUnit(g, x); }
+      for (const x of g.units.filter(x => x.q === h.q && x.r === h.r && foe(g, s, x.s))) { x.hp -= 8; if (x.hp <= 0) killUnit(g, x); }
       if (ev) ev.notes.push(`${o.name} è stata ridotta in polvere: ora è un campo di asteroidi ricchissimo (260 metalli, 30 terre rare).`);
       log(g, `${g.seats[s].name} disintegra la luna ${o.name} con il ${sd.n}!`, s);
     } else if (a.ab === 'nuke') {
@@ -1098,7 +1376,7 @@ function useAbility(g, s, a) {
       } else if (o && (o.kind === 'planet' || o.kind === 'moon') && o.natives) {
         damageTarget(g, s, h, { kind: 'natives' }, 9999, u);
         addLoot(g, s, 'note', `I nativi di ${o.name} sono stati annientati.`, 'Bombardamento atomico', sd.n);
-      } else if (o && o.col && o.owner !== s && o.owner !== null) {
+      } else if (o && o.col && foe(g, s, o.owner)) {
         let n = 0;
         for (const t of o.tiles) { if (t.c) delete t.c; if (t.b && t.b !== 'hq') { t.b = null; delete t.lv; n++; } }
         delete (o.tiles.find(t => t.b === 'hq') || {}).lv;
@@ -1112,14 +1390,14 @@ function useAbility(g, s, a) {
     } else if (a.ab === 'rain' || a.ab === 'tsar') {
       // area: il settore bersaglio e i 6 attorno
       const area = Object.values(g.hexes).filter(x => dist(x, h) <= 1);
-      const isEnemyCol = x => x.obj && x.obj.col && x.obj.owner !== null && x.obj.owner !== undefined && x.obj.owner !== s;
-      const hitsSomething = area.some(x => isEnemyCol(x) || (x.obj && (x.obj.kind === 'nest' || x.obj.natives)) || g.units.some(v => v.q === x.q && v.r === x.r && v.s !== s));
+      const isEnemyCol = x => x.obj && x.obj.col && foe(g, s, x.obj.owner);
+      const hitsSomething = area.some(x => isEnemyCol(x) || (x.obj && (x.obj.kind === 'nest' || x.obj.natives)) || g.units.some(v => v.q === x.q && v.r === x.r && foe(g, s, v.s)));
       if (!hitsSomething) return 'Nessun bersaglio nemico in quell\'area.';
       const ev = lootEvent(g, s, ab.n, sd.n);
       const dmgU = a.ab === 'rain' ? 10 : 15;
       let killed = 0, razed = 0, hit = 0;
       for (const x of area) {
-        for (const v of g.units.filter(v => v.q === x.q && v.r === x.r && v.s !== s)) { hit++; if (v.hp <= dmgU) killed++; damageTarget(g, s, x, { kind: 'unit', u: v }, dmgU, u); }
+        for (const v of g.units.filter(v => v.q === x.q && v.r === x.r && foe(g, s, v.s))) { hit++; if (v.hp <= dmgU) killed++; damageTarget(g, s, x, { kind: 'unit', u: v }, dmgU, u); }
         const o = x.obj;
         if (!o) continue;
         if (o.kind === 'nest') damageTarget(g, s, x, { kind: 'nest' }, a.ab === 'rain' ? 12 : 9999, u);
@@ -1141,12 +1419,12 @@ function useAbility(g, s, a) {
       log(g, `${g.seats[s].name} scatena la ${ab.n} su ${placeOf(h)}!`, s);
     } else if (a.ab === 'lance') {
       const o = h.obj;
-      const foes = g.units.filter(v => v.q === h.q && v.r === h.r && v.s !== s).sort((x, y) => y.atk - x.atk || y.hp - x.hp);
+      const foes = g.units.filter(v => v.q === h.q && v.r === h.r && foe(g, s, v.s)).sort((x, y) => y.atk - x.atk || y.hp - x.hp);
       const ev = lootEvent(g, s, ab.n, sd.n);
       if (foes.length) { const v = foes[0]; const nm = unitName(v); damageTarget(g, s, h, { kind: 'unit', u: v }, 30, u); if (ev) ev.notes.push(g.units.includes(v) ? `${nm} colpito per 30 danni.` : `${nm} vaporizzato dal raggio.`); }
       else if (o && o.kind === 'nest') damageTarget(g, s, h, { kind: 'nest' }, 30, u);
       else if (o && o.natives) damageTarget(g, s, h, { kind: 'natives' }, 30, u);
-      else if (o && o.col && o.owner !== null && o.owner !== undefined && o.owner !== s) {
+      else if (o && o.col && foe(g, s, o.owner)) {
         o.col.hp = Math.max(1, o.col.hp - 25);
         const bs = o.tiles.filter(t => t.b && t.b !== 'hq');
         const gone = [];
@@ -1210,7 +1488,7 @@ function playCard(g, s, a) {
       case 'rapid': pl.halfBuild = true; break;
       case 'missile': {
         need(u, 'Seleziona una tua nave.');
-        const t = g.units.find(x => x.s !== s && dist(x, u) <= 1);
+        const t = g.units.find(x => foe(g, s, x.s) && dist(x, u) <= 1);
         need(t, 'Nessuna nave nemica o aliena accanto alla nave selezionata.');
         doAttack(g, u, g.hexes[key(t.q, t.r)], 6);
         break;
@@ -1237,8 +1515,8 @@ function playCard(g, s, a) {
         break;
       }
       case 'spy': {
-        const others = g.players.map((p, i) => i).filter(i => i !== s && g.players[i].alive);
-        need(others.length, 'Nessuna fazione da spiare.');
+        const others = g.players.map((p, i) => i).filter(i => i !== s && g.players[i].alive && foe(g, s, i));
+        need(others.length, 'Nessuna fazione da spiare (tregue e alleanze proteggono).');
         const v = others.reduce((b, i) => (g.players[i].res.cr > g.players[b].res.cr ? i : b));
         const vp = g.players[v];
         const cr = Math.min(15, vp.res.cr), sci = Math.min(8, vp.res.sci);
@@ -1308,6 +1586,8 @@ function playCard(g, s, a) {
 
 function act(g, s, a) {
   if (g.phase !== 'play') return 'La partita non è in corso.';
+  // la diplomazia si fa anche fuori dal proprio turno
+  if (typeof a.type === 'string' && a.type.startsWith('dip')) return withAct(g, () => diplo(g, s, a));
   if (g.cur !== s) return 'Non è il tuo turno.';
   const pl = g.players[s];
   g._act = ['endTurn', 'forceEnd'].includes(a.type) ? 0 : (g._actSeq = (g._actSeq || 0) + 1);
@@ -1536,7 +1816,7 @@ function act(g, s, a) {
         if (!D.SHIPS[a.ship]) return 'Nave sconosciuta.';
         const miss = R.shipReqs(a.ship, st, pl, hasShipOrQueued(g, s, a.ship)).find(x => !x.ok);
         if (miss) return `Requisito mancante: ${miss.t}.`;
-        if (g.units.some(u => u.q === h.q && u.r === h.r && u.s !== s)) return 'L\'orbita è occupata da nemici.';
+        if (g.units.some(u => u.q === h.q && u.r === h.r && foe(g, s, u.s))) return 'L\'orbita è occupata da nemici.';
         const cost = R.shipCost(a.ship, pl, playerTotals(g, s).factories);
         if (!R.canAfford(pl.res, cost)) return 'Risorse insufficienti.';
         const q = h.obj.col.yard = h.obj.col.yard || [];
@@ -1672,6 +1952,10 @@ function aiTurn(g, s) {
   const fac = R.faction(pl);
   const hexes = Object.values(g.hexes);
   const myCols = hexes.filter(h => h.obj && h.obj.owner === s);
+  // difficoltà e strategia
+  const seat = g.seats[s], DF = D.AIDIFF[seat.diff || 'normal'] || D.AIDIFF.normal, ST = seat.style || 'balanced';
+  const aggroTurn = DF.aggro - (ST === 'conquer' ? 10 : 0);
+  aiDiplomacy(g, s);
   // carte senza bersaglio
   for (let i = pl.hand.length - 1; i >= 0; i--) {
     const id = pl.hand[i];
@@ -1710,8 +1994,8 @@ function aiTurn(g, s) {
       if (a && a.q === u.q && a.r === u.r) act(g, s, { type: 'mine', unit: u.id });
     } else if (u.atk > 0 && sd.conquer) {
       // annientamento: dopo il turno 20 l'IA va a caccia di colonie nemiche
-      if (g.opts && g.opts.victory === 'annihil' && g.turn > 20 && u.hp > 5) {
-        const cols = hexes.filter(h => h.obj && h.obj.col && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== s).sort((a, b) => dist(a, u) - dist(b, u));
+      if (((g.opts && g.opts.victory === 'annihil' && g.turn > 20) || (ST === 'conquer' && g.turn > aggroTurn + 6) || (seat.diff === 'hard' && g.turn > 50)) && u.hp > 5) {
+        const cols = hexes.filter(h => h.obj && h.obj.col && foe(g, s, h.obj.owner)).sort((a, b) => dist(a, u) - dist(b, u));
         const c0 = cols[0];
         if (c0 && dist(c0, u) <= 12) {
           if (dist(c0, u) > 1) moveToward(g, u, c0);
@@ -1719,7 +2003,7 @@ function aiTurn(g, s) {
           continue;
         }
       }
-      const near = hexes.filter(h => dist(h, u) <= 1 && hostileTargets(g, s, h).some(t => t.kind !== 'colony' && (t.kind !== 'unit' || t.u.s === -1 || g.turn > 25)));
+      const near = hexes.filter(h => dist(h, u) <= 1 && hostileTargets(g, s, h).some(t => t.kind !== 'colony' && (t.kind !== 'unit' || t.u.s === -1 || g.turn > aggroTurn)));
       if (near.length && u.hp > 4) { doAttack(g, u, near[0]); continue; }
       const threats = g.units.filter(x => x.s === -1 && dist(x, u) <= 6);
       const nests = hexes.filter(h => h.obj && (h.obj.kind === 'nest' || (h.obj.natives && dist(h, u) <= 6)));
@@ -1735,7 +2019,7 @@ function aiTurn(g, s) {
   }
   // costruzioni
   const tot = playerTotals(g, s);
-  let builds = 2 + Math.floor(myCols.length / 3) + (pl.freeBuilds > 0 ? 1 : 0);
+  let builds = Math.max(1, 2 + DF.builds + Math.floor(myCols.length / 3) + (pl.freeBuilds > 0 ? 1 : 0));
   // piano per l'arma segreta: lo spazioporto migliore riceve fabbrica e linea di assemblaggio, poi tutto al livello III
   const forge = (pl.techs || []).length >= 13 ? myCols.map(h => ({ h, st: R.colonyStats(h.obj, fac) })).filter(x => x.st.port).sort((a, b) => b.st.port - a.st.port || b.h.obj.tiles.length - a.h.obj.tiles.length)[0] : null;
   const forgeOrder = forge ? [forge.h, ...shuffle(myCols.filter(h => h !== forge.h))] : shuffle(myCols.slice());
@@ -1749,7 +2033,11 @@ function aiTurn(g, s) {
     if (tot.net.food < 2) prio.push('farm', 'hydro');
     if (tot.net.water < 1) prio.push('icex', 'desal');
     prio.push('mine', 'lab', 'hab', 'store', 'turret', 'market', 'refin', 'factory', 'antenna', 'solar', 'farm', 'flak', 'xeno', 'drill', 'bunker', 'shield', 'silo', 'assembly');
-    if (!st.port && myCols.length > 2 && Math.random() < 0.2) prio.unshift('port');
+    if (ST === 'science') prio.unshift('lab', 'antenna');
+    else if (ST === 'trade') prio.unshift('market', 'refin');
+    else if (ST === 'expand') prio.unshift('hab', 'farm');
+    else if (ST === 'conquer') prio.unshift('factory', 'turret');
+    if (!st.port && myCols.length > 2 && Math.random() < (ST === 'conquer' ? 0.5 : 0.2)) prio.unshift('port');
     const isForge = forge && forge.h === h;
     if (isForge) for (const b of ['assembly', 'factory']) if (!p.tiles.some(t => t.b === b || (t.c && t.c.b === b))) prio.unshift(b);
     let done = false;
@@ -1787,16 +2075,16 @@ function aiTurn(g, s) {
   }
   // navi nuove
   const port = myCols.map(h => ({ h, st: R.colonyStats(h.obj, fac) })).filter(x => x.st.port).sort((a, b) => b.st.port - a.st.port)[0];
-  if (port && !g.units.some(u => u.q === port.h.q && u.r === port.h.r && u.s !== s)) {
+  if (port && !g.units.some(u => u.q === port.h.q && u.r === port.h.r && foe(g, s, u.s))) {
     const count = t => g.units.filter(u => u.s === s && u.type === t).length;
     const want = [];
-    const war = g.units.filter(u => u.s === s && u.atk > 0).length;
+    const war = g.units.filter(u => u.s === s && u.atk > 0).length - (ST === 'conquer' ? 3 : ST === 'science' || ST === 'trade' ? -1 : 0);
     const secret = Object.keys(D.SHIPS).find(k => D.SHIPS[k].secret && D.SHIPS[k].fac === fac.id);
     if (secret && !hasShipOrQueued(g, s, secret)) want.push(secret);
     if (port.st.port >= 3 && war < 4 + Math.floor(g.turn / 12)) want.push(Math.random() < 0.4 ? 'battleship' : 'destroyer');
     if (port.st.port >= 2 && war < 3 + Math.floor(g.turn / 12)) want.push(pick(['frigate', 'frigate', 'bomber', 'fighter']));
     if (port.st.port >= 2 && count('hauler') < 1 && g.turn > 25) want.push('hauler');
-    if (count('colony') < 1 && myCols.length < 10 && g.turn % 3 === 0) want.push('colony');
+    if (ST === 'expand' ? count('colony') < 2 && myCols.length < 15 : count('colony') < 1 && myCols.length < 10 && g.turn % 3 === 0) want.push('colony');
     if (count('cruiser') < 2 + Math.floor(g.turn / 15)) want.push('cruiser');
     if (count('scout') < 1) want.push('scout');
     if (count('miner') < 1 && g.turn > 6) want.push('miner');
@@ -1817,7 +2105,7 @@ function aiTurn(g, s) {
         if (hurt) act(g, s, { type: 'ability', unit: u.id, ab, q: u.q, r: u.r });
         continue;
       }
-      const tg = Object.values(g.hexes).filter(h => dist(h, u) <= A.range && h.obj && ((h.obj.col && h.obj.owner !== null && h.obj.owner !== undefined && h.obj.owner !== s) || h.obj.kind === 'nest'));
+      const tg = Object.values(g.hexes).filter(h => dist(h, u) <= A.range && h.obj && ((h.obj.col && foe(g, s, h.obj.owner)) || h.obj.kind === 'nest'));
       tg.sort((a, b) => (b.obj.col ? 1 : 0) - (a.obj.col ? 1 : 0));
       for (const h of tg) if (!act(g, s, { type: 'ability', unit: u.id, ab, q: h.q, r: h.r })) break;
     }
@@ -1841,9 +2129,10 @@ function aiTurn(g, s) {
   // ricerca: prima le tecnologie, poi le carte
   pl.techs = pl.techs || [];
   const avail = Object.keys(D.TECHS).filter(t => D.canResearch(t, pl.techs)).sort((a, b) => D.TECHS[a].cost - D.TECHS[b].cost);
-  if (avail.length && pl.res.sci >= D.TECHS[avail[0]].cost) act(g, s, { type: 'research', tech: avail[0] });
-  // mercato
-  else if (pl.res.sci > 30) {
+  const canRes = avail.length && pl.res.sci >= D.TECHS[avail[0]].cost;
+  if (canRes) act(g, s, { type: 'research', tech: avail[0] });
+  // mercato (la scienziata compra carte anche dopo aver ricercato)
+  if ((ST === 'science' || !canRes) && pl.res.sci > 30) {
     const i = pl.market.findIndex(id => D.CARDS[id].price <= pl.res.sci - 4);
     if (i >= 0) act(g, s, { type: 'buy', i });
   }
@@ -1902,7 +2191,7 @@ function aliensTurn(g) {
 
 // ---------- vista per un giocatore ----------
 function viewFor(g, s) {
-  const base = { saved: !!g.saved, savedAt: g.savedAt || null, rkey: (g.seats[s] && g.seats[s].rkey) || null, code: g.code, opts: g.opts || { victory: 'std', size: 'm' }, radius: g.radius || 9, phase: g.phase, seats: g.seats.map(x => ({ name: x.name, fid: x.fid, ai: x.ai, host: !!x.host, online: !!x.online })), you: s, ver: g.ver };
+  const base = { saved: !!g.saved, savedAt: g.savedAt || null, rkey: (g.seats[s] && g.seats[s].rkey) || null, code: g.code, opts: g.opts || { victory: 'std', size: 'm' }, radius: g.radius || 9, phase: g.phase, seats: g.seats.map(x => ({ name: x.name, fid: x.fid, ai: x.ai, host: !!x.host, online: !!x.online, diff: x.ai ? x.diff || 'normal' : undefined, style: x.ai ? (g.phase === 'lobby' ? x.style || 'rnd' : x.style0 === 'rnd' && g.phase !== 'over' ? 'rnd' : x.style) : undefined })), you: s, ver: g.ver, tutorial: !!g.tutorial };
   if (g.phase === 'lobby') return base;
   const pl = g.players[s];
   const vis = s >= 0 ? visibleSet(g, s) : new Set(Object.keys(g.hexes));
@@ -1923,7 +2212,10 @@ function viewFor(g, s) {
     if (i === s) Object.assign(o, { res: p.res, cp: p.cp, handCards: p.hand, deck: p.deck.length, discard: p.discard.length, market: p.market, techs: p.techs || [], report: p.report || [], events: p.events || [], specials: p.specials || [], doctrines: p.doctrines || [], freeBuilds: p.freeBuilds, halfBuild: p.halfBuild, capital: p.capital, stats: p.stats, totals: (t => ({ ...t, colonies: t.colonies.map(h => key(h.q, h.r)) }))(playerTotals(g, i)) });
     return o;
   });
-  return { ...base, turn: g.turn, cur: g.cur, hexes, units, players, log: g.log.slice(-60), winner: g.winner };
+  const dip = Object.entries(g.dip || {}).map(([k, r]) => { const [a, b] = k.split('|').map(Number); return { a, b, st: r.st, since: r.since, until: r.until }; });
+  const offers = (g.offers || []).filter(o => o.from === s || o.to === s);
+  const gev = (g.gev || []).map(e => ({ ...e }));
+  return { ...base, turn: g.turn, cur: g.cur, hexes, units, players, log: g.log.slice(-60), winner: g.winner, dip, offers, gev, gevHist: g.gevHist || [] };
 }
 
-module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, log };
+module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, log, startGalEvent, relOf, foe, diplo };
