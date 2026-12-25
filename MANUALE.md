@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 3.2** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 3.3** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 3.2. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 3.3. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -313,7 +313,16 @@ Ogni scontro si risolve con **due dadi a 6 facce**:
 - Un **6 del difensore** è una **manovra evasiva**: danni dimezzati.
 - Se il bersaglio sopravvive e può rispondere, segue il **contrattacco** con le stesse regole.
 
-Ogni nave può attaccare una volta per turno, e l'attacco consuma un passo di movimento. Un esploratore che recupera un relitto ha agito per quel turno. Lo scontro si vede in un pannello animato a fasi (carica, tiri, colpo, esito) con musica di battaglia. Con **«Salta animazione»** o la **barra spaziatrice** vai subito all'esito. **«Rapporti»** ti fa rivedere gli ultimi 15 eventi.
+Ogni nave può attaccare una volta per turno, e l'attacco consuma un passo di movimento. Un esploratore che recupera un relitto ha agito per quel turno. Lo scontro si vede in una scena animata con musica di battaglia, seguita dai tiri di dado e dall'esito.
+
+**Che cosa mostra la scena:**
+
+- **Le navi vere:** a sinistra chi attacca, a destra chi difende, con lo stesso tipo, lo stesso numero, la stessa sagoma e i colori di fazione della mappa. Compaiono anche le altre navi del difensore presenti nel settore.
+- **Il luogo:** il pianeta è quello del settore, con la sua colonia. Se le difese planetarie contano nel tiro, sparano anche nella scena.
+- **Le armi:** ogni nave ha le sue, per esempio missili per la fregata, cannone a rotaia per il cacciatorpediniere, superlaser per la Sfera Nera.
+- **I dadi:** un colpo critico esplode più forte, una manovra evasiva fa scartare il bersaglio, uno scafo danneggiato brucia e una nave distrutta si spezza.
+
+Con **«Salta animazione»** o la **barra spaziatrice** vai subito all'esito. **«Rapporti»** ti fa rivedere gli ultimi 15 eventi.
 
 Distruggere un nemico vale **2 punti**.
 

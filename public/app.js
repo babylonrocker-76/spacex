@@ -2010,17 +2010,26 @@
     if (x.kind === 'nest') return `<img src="${G.shipURL({ type: 'alien', race: x.race }, col)}" alt="">`;
     return `<span class="pic" style="color:${col}">${G.icon(x.kind === 'colony' ? 'planet' : 'alien')}</span>`;
   }
-  function fighter(x, side) {
-    const col = x.seat >= 0 ? D.FACTIONS[V.seats[x.seat].fid].color : '#ff6b7d';
-    return `<div class="fside side-${side}" id="f${side}" style="--c:${col}">
-      <div class="fpic">${portrait(x)}<span class="stamp"></span><span class="dmgfly"></span></div>
-      <div class="fn">${esc(x.name)}</div><div class="fo">${esc(x.owner)}${x.seat === V.you ? ' (tu)' : ''}</div>
-      <div class="hpbar"><i style="width:${(x.hp / x.max) * 100}%"></i><s style="left:${(x.hp / x.max) * 100}%;width:0"></s></div>
-      <div class="hpt">${G.icon('hull')} Scafo <b class="num hpv">${x.hp}</b> / ${x.max}<span class="neg hpl"></span></div>
-      ${x.mods && x.mods.length ? `<div class="tags">${x.mods.map(m => `<span class="tag mod">${esc(m)}</span>`).join('')}</div>` : ''}
+  const sideCol = x => (x.seat >= 0 ? D.FACTIONS[V.seats[x.seat].fid].color : x.race ? D.ALIENS[x.race].col : x.kind === 'natives' ? '#ffb04a' : '#ff6b7d');
+  const fidOf = x => (x.seat >= 0 ? V.seats[x.seat].fid : '');
+  const hullBar = x => `<div class="hpbar"><i style="width:${(x.hp / x.max) * 100}%"></i><s style="left:${(x.hp / x.max) * 100}%;width:0"></s></div>`;
+  // targa di un contendente, sovrapposta alla scena
+  function fighter(ev, side) {
+    const x = side === 'l' ? ev.att : ev.def, col = sideCol(x), sc = ev.scene || {}, guns = side === 'l' ? sc.gunsL : sc.gunsR;
+    const tags = (x.mods || []).map(m => `<span class="tag mod">${esc(m)}</span>`);
+    if (x.members) tags.push(`<span class="tag">${x.members.length} navi</span>`);
+    if (side === 'l' && sc.wing) tags.push(`<span class="tag">+${sc.wing.length} in appoggio</span>`);
+    if (side === 'r' && sc.escort && sc.escort.length) tags.push(`<span class="tag">${sc.escort.length === 1 ? '1 altra nave' : sc.escort.length + ' altre navi'} nel settore</span>`);
+    if (guns) tags.push(`<span class="tag guns">${G.icon('def')} Difese di ${esc(guns.name)}</span>`);
+    return `<div class="bplate side-${side}" id="f${side}" style="--c:${col}">
+      <div class="fpic">${x.members ? `<img src="${squadURL(x.members, col)}" alt="">` : portrait(x)}</div>
+      <div class="bpt"><div class="fn">${esc(x.name)}</div><div class="fo">${esc(x.owner)}${x.seat === V.you ? ' (tu)' : ''}</div>
+      ${hullBar(x)}<div class="hpt"><span>Scafo</span> <b class="num"><span class="hpv">${x.hp}</span> / ${x.max}</b><span class="neg hpl"></span><span class="stamp"></span></div>
+      ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}</div>
     </div>`;
   }
   const chip = (n, v, cls) => `<span class="cchip ${cls || ''}"><em>${esc(n)}</em><b class="num">${v > 0 && cls !== 'base' ? '+' : ''}${v}</b></span>`;
+  const chips = (base, bon) => `<div class="chips">${chip('base', base, 'base')}${bon.map(b => chip(b.n, b.v, 'bonus')).join('')}${bon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div>`;
   function combatResult(ev) {
     if (ev.role === 'att') {
       if (ev.defAfter.dead) return [ev.defAfter.conquered ? 'Colonia conquistata!' : ev.def.kind === 'natives' ? 'Nativi sottomessi!' : 'Vittoria!', 'win'];
@@ -2031,134 +2040,50 @@
     if (ev.attAfter.dead) return ['Attacco respinto!', 'win'];
     return [ev.role === 'def' ? 'Hai resistito all\'attacco' : 'Scontro', 'mid'];
   }
-  // ---- combattimento di squadra: un tiro per ogni nave ----
+  // un attacco di squadra ha un tiro per ogni nave
   const isSquadEv = ev => !!(ev.shots && ev.shots.length && ev.att && ev.att.members);
-  function squadFighter(ev) {
-    const col = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
-    const mem = ev.att.members;
-    return `<div class="fside side-l squadf" id="fl" style="--c:${col}">
-      <div class="sqhead"><div class="fpic sm"><img src="${squadURL(mem, col)}" alt=""><span class="dmgfly"></span></div><div><div class="fn">${esc(ev.att.name)}</div><div class="fo">${esc(ev.att.owner)}${ev.att.seat === V.you ? ' (tu)' : ''} · ${mem.length} navi</div></div></div>
-      <div class="sqmembers">${mem.map(m => `<div class="sqm" id="sm${m.id}"><span class="stamp"></span><img src="${G.shipURL({ type: m.type }, col)}" alt=""><b>${esc(m.name)}</b><div class="hpbar"><i style="width:${m.hp / m.max * 100}%"></i><s style="left:${m.hp / m.max * 100}%;width:0"></s></div><small><span class="hpv">${m.hp}</span>/${m.max}</small></div>`).join('')}</div>
-    </div>`;
-  }
-  function squadCombatHTML(ev) {
-    const attCol = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
-    const defCol = ev.def.seat >= 0 ? D.FACTIONS[V.seats[ev.def.seat].fid].color : '#ff6b7d';
-    const r0 = ev.shots[0].roll;
-    return `<header class="ev-head pending" id="cbHead"><span class="ev-ic">${G.icon('fleet')}</span><div><small>Attacco di squadra · turno ${ev.turn} · ${esc(ev.where)}</small><h2 id="cbTitle">${ev.role === 'def' ? 'Una squadra nemica ti attacca!' : 'La squadra apre il fuoco…'}</h2></div></header>
-      <div class="arena">
-        ${squadFighter(ev)}
-        <div class="amid"><div class="vs">VS</div><div class="beam" id="cbBeam"></div><div class="beam back" id="cbBeam2"></div></div>
-        ${fighter(ev.def, 'r')}
-      </div>
-      <div class="cb-steps">
-        <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span><div class="chips">${chip('base', r0.dBase, 'base')}${r0.dBon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r0.dBon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div><span class="formula">+ un dado per ogni colpo</span></div>
-        ${ev.shots.map((sh, i) => { const r = sh.roll, atk = r.aTot - r.aRoll; return `<div class="cstep shot" data-st="s${i}" style="--c:${attCol}">
-          <img class="shimg" src="${G.shipURL({ type: sh.type }, attCol)}" alt=""><span class="shn"><b>${esc(sh.name)}</b><small>attacco ${atk}${r.bon.length ? ` (${r.bon.map(b => esc(b.n) + ' ' + (b.v > 0 ? '+' : '') + b.v).join(', ')})` : ''}</small></span>
-          <div class="die sm" id="sA${i}" style="--c:${attCol}">?</div><span class="dvs">contro</span><div class="die sm" id="sD${i}" style="--c:${defCol}">?</div>
-          <span class="shcalc" id="sC${i}"></span>${r.mods.map(m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}</span>`).join('')}
-          <span class="bigdmg xs" id="sX${i}">${sh.dmg}</span></div>`; }).join('')}
-        <div class="cstep calc" data-st="calc"><span class="formula">Danni totali della squadra: ${ev.shots.map(sh => sh.dmg).join(' + ')}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>
-        <div class="cstep ret" data-st="ret">${ev.ret ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">${esc(ev.def.name)} risponde al fuoco su <b>${esc(ev.retTo ? ev.retTo.name : 'la squadra')}</b></span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">nessuno${ev.defAfter.dead ? ': il bersaglio è stato abbattuto' : ''}</span>`}</div>
-      </div>
-      <div class="cb-end" id="cbEnd">
-        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-        ${ev.role === 'att' ? lootHTML(ev) : ''}
-      </div>`;
-  }
-  async function playSquad(ev, instant, run) {
-    const box = $('#evtBox');
-    const fast = () => instant || run.skip;
-    const wait = ms => (fast() ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
-    const alive = () => ui.cbRun === run;
-    const show = st => { const el = box.querySelector(`[data-st="${st}"]`); if (el) el.classList.add('on'); };
-    const live = !instant;
-    if (live && window.Music) Music.battle(true);
-    const endBattle = () => { if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800); };
-    const setBar = (el, hp0, hp, max) => {
-      if (!el) return;
-      el.querySelector('.hpbar i').style.width = (hp / max) * 100 + '%';
-      const sEl = el.querySelector('.hpbar s'); sEl.style.left = (hp / max) * 100 + '%'; sEl.style.width = (Math.max(0, hp0 - hp) / max) * 100 + '%';
-      const v = el.querySelector('.hpv'); if (v) v.textContent = hp;
-    };
-    const fly = (el, n) => { if (!el || fast()) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); const f = el.querySelector('.dmgfly'); if (f) { f.textContent = '−' + n; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); } };
-    const rollDie = async (id, val) => {
-      const d = $('#' + id); if (!d) return;
-      if (!fast()) { d.classList.add('rolling'); for (let i = 0; i < 9 && !run.skip && alive(); i++) { d.textContent = 1 + Math.floor(Math.random() * 6); sfx('tick'); await new Promise(rs => setTimeout(rs, 45 + i * 6)); } d.classList.remove('rolling'); }
-      d.textContent = val; d.classList.add('landed'); if (val === 6) d.classList.add('six');
-      if (!fast()) sfx('land');
-    };
-    if (live) sfx('charge');
-    await wait(450); if (!alive()) return endBattle();
-    show('def'); await wait(600); if (!alive()) return endBattle();
-    const fr = $('#fr');
-    let tHp = ev.def.hp;
-    for (let i = 0; i < ev.shots.length; i++) {
-      const sh = ev.shots[i], r = sh.roll;
-      show('s' + i); const mEl = $('#sm' + sh.id); if (mEl) mEl.classList.add('firing');
-      await wait(200);
-      await rollDie('sA' + i, r.aRoll); if (!alive()) return endBattle();
-      await rollDie('sD' + i, r.dRoll); if (!alive()) return endBattle();
-      $('#sC' + i).innerHTML = `${r.aTot} vs ${r.dTot}`;
-      if (r.crit && !fast()) sfx('crit'); else if (r.evade && !fast()) sfx('evade');
-      const beam = $('#cbBeam'); if (beam && !fast()) { beam.classList.remove('fire'); void beam.offsetWidth; beam.classList.add('fire'); sfx('shot'); }
-      await wait(300); if (!alive()) return endBattle();
-      box.querySelector(`[data-st="s${i}"]`).classList.add('hit');
-      if (!fast()) sfx(sh.tHp <= 0 ? 'boom' : 'hit');
-      if (fr) { fr.querySelector('.hpbar i').style.width = (sh.tHp / ev.def.max) * 100 + '%'; const sEl = fr.querySelector('.hpbar s'); sEl.style.left = (sh.tHp / ev.def.max) * 100 + '%'; sEl.style.width = (Math.max(0, ev.def.hp - sh.tHp) / ev.def.max) * 100 + '%'; fr.querySelector('.hpv').textContent = sh.tHp; fr.querySelector('.hpl').textContent = ` (−${ev.def.hp - sh.tHp})`; }
-      fly(fr, sh.dmg); tHp = sh.tHp;
-      if (mEl) mEl.classList.remove('firing');
-      await wait(450); if (!alive()) return endBattle();
-    }
-    if (ev.defAfter.dead && fr) { fr.classList.add('dead'); fr.querySelector('.stamp').textContent = ev.defAfter.conquered ? 'Conquistata' : ev.defAfter.razed ? 'Rasa al suolo' : ev.def.kind === 'natives' ? 'Sottomessi' : 'Distrutto'; }
-    show('calc'); await wait(700); if (!alive()) return endBattle();
-    show('ret');
-    if (ev.ret && ev.retTo) {
-      const b2 = $('#cbBeam2'); if (b2 && !fast()) { b2.classList.add('fire'); sfx('shot'); }
-      await wait(400); if (!alive()) return endBattle();
-      const m0 = ev.att.members.find(m => m.id === ev.retTo.id), m1 = ev.attAfter.members.find(m => m.id === ev.retTo.id);
-      const el = $('#sm' + ev.retTo.id);
-      if (m0 && m1) { setBar(el, m0.hp, m1.hp, m0.max); if (el && !fast()) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } if (!fast()) sfx(m1.dead ? 'boom' : 'hit'); }
-    }
-    for (const m of ev.attAfter.members) if (m.dead) { const el = $('#sm' + m.id); if (el) { el.classList.add('dead'); el.querySelector('.stamp').textContent = 'Perduta'; } }
-    await wait(600); if (!alive()) return endBattle();
-    const [res, cls] = combatResult(ev);
-    const head = $('#cbHead'); head.classList.remove('pending'); head.classList.add(cls, 'reveal');
-    $('#cbTitle').textContent = res;
-    if (live) sfx(cls === 'lose' ? 'lose' : 'win');
-    if (live && ev.role === 'att') setTimeout(() => { if (alive()) lootSfx(ev); }, run.skip ? 300 : 1100);
-    endBattle();
-    $('#cbEnd').classList.add('on');
-    const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
-    const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus(); }
-  }
+  const deadLabel = (x, after) => (after.conquered ? 'Conquistata' : after.razed ? 'Rasa al suolo' : x.kind === 'natives' ? 'Sottomessi' : x.kind === 'colony' ? 'Distrutta' : 'Distrutto');
+  // pannello di combattimento: scena animata con le targhe, poi i tiri di dado e l'esito
   function combatHTML(ev) {
-    if (isSquadEv(ev)) return squadCombatHTML(ev);
-    const r = ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
-    const attCol = ev.att.seat >= 0 ? D.FACTIONS[V.seats[ev.att.seat].fid].color : '#ff6b7d';
-    const defCol = ev.def.seat >= 0 ? D.FACTIONS[V.seats[ev.def.seat].fid].color : '#ff6b7d';
-    return `<header class="ev-head pending" id="cbHead"><span class="ev-ic">${G.icon('atk')}</span><div><small>Combattimento · turno ${ev.turn} · ${esc(ev.where)}</small><h2 id="cbTitle">${ev.role === 'def' ? 'Sei sotto attacco!' : 'Combattimento in corso…'}</h2></div></header>
-      <div class="arena">
-        ${fighter(ev.att, 'l')}
-        <div class="amid"><div class="vs">VS</div><div class="beam" id="cbBeam"></div><div class="beam back" id="cbBeam2"></div></div>
-        ${fighter(ev.def, 'r')}
-      </div>
-      <div class="cb-steps">
-        ${r ? `
-        <div class="cstep" data-st="atk" style="--c:${attCol}"><span class="sl">${G.icon('atk')} Attacco</span><div class="chips">${chip('base', r.base, 'base')}${r.bon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r.bon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div></div>
-        <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span><div class="chips">${chip('base', r.dBase, 'base')}${r.dBon.map(b => chip(b.n, b.v, 'bonus')).join('')}${r.dBon.length ? '' : '<span class="nob">nessun bonus speciale</span>'}</div></div>
-        <div class="cstep dice-row" data-st="dice">
-          <div class="dbox" style="--c:${attCol}"><div class="die" id="dieA">?</div><small>dado attacco</small><b class="dtot" id="totA"></b></div>
-          <div class="dvs">contro</div>
-          <div class="dbox" style="--c:${defCol}"><div class="die" id="dieD">?</div><small>dado difesa</small><b class="dtot" id="totD"></b></div>
+    const sq = isSquadEv(ev), r = !sq && ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
+    const attCol = sideCol(ev.att), defCol = sideCol(ev.def);
+    const title = sq ? (ev.role === 'def' ? 'Una squadra nemica ti attacca!' : 'La squadra apre il fuoco…') : ev.role === 'def' ? 'Sei sotto attacco!' : 'Combattimento in corso…';
+    const mod = m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}${sq ? '' : ': ' + esc(m.t)}</span>`;
+    const retHead = `<span class="sl">${G.icon('def')} Contrattacco</span>`;
+    // chi risponde davvero: il bersaglio, le difese del suo pianeta o entrambi
+    const guns = ev.scene && ev.scene.gunsR && ev.scene.gunsR.ret ? ev.scene.gunsR : null, both = guns && !ev.defAfter.dead && ev.ret > guns.ret;
+    const who = !guns ? `${esc(ev.def.name)} risponde` : both ? `${esc(ev.def.name)} e le difese di ${esc(guns.name)} rispondono` : `Le difese di ${esc(guns.name)} rispondono`;
+    const ret = `<div class="cstep ret" data-st="ret">${retHead}${ev.ret ? `<span class="formula">${who} al fuoco${ev.retTo ? ` su <b>${esc(ev.retTo.name)}</b>` : ''}</span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="formula">nessuno${ev.defAfter.dead ? ': il bersaglio è stato abbattuto' : ''}</span>`}</div>`;
+    const members = sq ? `<div class="sqmembers" style="--c:${attCol}">${ev.att.members.map(m => `<div class="sqm" id="sm${m.id}"><span class="stamp"></span><img src="${G.shipURL({ type: m.type }, attCol)}" alt=""><div><b>${esc(m.name)}</b>${hullBar(m)}<small><span class="hpv">${m.hp}</span> / ${m.max}</small></div></div>`).join('')}</div>` : '';
+    const steps = sq ? `
+        <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span>${chips(ev.shots[0].roll.dBase, ev.shots[0].roll.dBon)}<span class="formula">+ un dado per ogni colpo</span></div>
+        <div class="cb-shots">${ev.shots.map((sh, i) => { const q = sh.roll; return `<div class="cstep shot" data-st="s${i}" style="--c:${attCol}">
+          <img class="shimg" src="${G.shipURL({ type: sh.type }, attCol)}" alt=""><span class="shn"><b>${esc(sh.name)}</b><small>attacco ${q.aTot - q.aRoll}${q.bon.length ? ` (${q.bon.map(b => esc(b.n) + ' ' + (b.v > 0 ? '+' : '') + b.v).join(', ')})` : ''}</small></span>
+          <div class="die sm" id="sA${i}" style="--c:${attCol}">?</div><span class="dvs">vs</span><div class="die sm" id="sD${i}" style="--c:${defCol}">?</div>
+          <span class="shcalc" id="sC${i}"></span><span class="shmods">${q.mods.map(mod).join('')}</span>
+          <span class="bigdmg xs" id="sX${i}">${sh.dmg}</span></div>`; }).join('')}</div>
+        <div class="cb-two"><div class="cstep calc" data-st="calc"><span class="formula">Danni totali della squadra: ${ev.shots.map(sh => sh.dmg).join(' + ')}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>${ret}</div>` : r ? `
+        <div class="cb-duel">
+          <div class="cstep col" data-st="atk" style="--c:${attCol}"><span class="sl">${G.icon('atk')} Attacco</span>${chips(r.base, r.bon)}</div>
+          <div class="cstep dice-row" data-st="dice">
+            <div class="dbox" style="--c:${attCol}"><div class="die" id="dieA">?</div><b class="dtot" id="totA"></b></div>
+            <div class="dvs">contro</div>
+            <div class="dbox" style="--c:${defCol}"><div class="die" id="dieD">?</div><b class="dtot" id="totD"></b></div>
+          </div>
+          <div class="cstep col rt" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span>${chips(r.dBase, r.dBon)}</div>
         </div>
-        <div class="cstep calc" data-st="calc"><span class="formula">Danni = attacco <b>${r.aTot}</b> − difesa <b>${r.dTot}</b> + 3</span>${r.mods.map(m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}: ${esc(m.t)}</span>`).join('')}<span class="bigdmg" id="cbDmg">${ev.dmg}</span><small>danni</small></div>
-        ` : `<div class="cstep calc" data-st="calc"><span class="formula">${ev.fixed ? 'Attacco speciale da carta: danni fissi' : 'Danni inflitti'}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>`}
-        <div class="cstep ret" data-st="ret">${ev.ret ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">${esc(ev.def.name)} risponde al fuoco</span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="sl">${G.icon('def')} Contrattacco</span><span class="formula">nessuno</span>`}</div>
+        <div class="cb-two"><div class="cstep calc" data-st="calc"><span class="formula">Danni = attacco <b>${r.aTot}</b> − difesa <b>${r.dTot}</b> + 3</span>${r.mods.map(mod).join('')}<span class="bigdmg">${ev.dmg}</span><small>danni</small></div>${ret}</div>` : `
+        <div class="cb-two"><div class="cstep calc" data-st="calc"><span class="formula">${ev.fixed ? 'Attacco speciale da carta: danni fissi' : 'Danni inflitti'}</span><span class="bigdmg">${ev.dmg}</span><small>danni</small></div>${ret}</div>`;
+    return `<div class="bscene"><canvas id="cbCanvas" role="img" aria-label="${esc(`${ev.att.name} contro ${ev.def.name}, ${ev.where}`)}"></canvas>
+        <div class="bhud">${fighter(ev, 'l')}<div class="bvs">VS</div>${fighter(ev, 'r')}</div>
+        <div class="bhead pending" id="cbHead"><small>${sq ? 'Attacco di squadra' : 'Combattimento'} · turno ${ev.turn} · ${esc(ev.where)}</small><h2 id="cbTitle" aria-live="polite">${title}</h2></div>
+      </div>
+      ${members}
+      <div class="cb-steps">${steps}
       </div>
       <div class="cb-end" id="cbEnd">
-        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
         ${ev.role === 'att' ? lootHTML(ev) : ''}
+        ${ev.notes.length ? `<ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       </div>`;
   }
   // ---- effetti sonori (public/sfx.js, volume separato dalla musica) ----
@@ -2173,83 +2098,99 @@
     if (l.pts) seq.push('pts');
     seq.forEach((k, i) => setTimeout(() => sfx(k), i * 450));
   }
-  // ---- sequenza animata del combattimento ----
+  // ---- regia del combattimento: dadi, colpi nella scena, barre, esito ----
   async function playCombat(ev, instant) {
-    const run = ui.cbRun = {};
-    if (isSquadEv(ev)) return playSquad(ev, instant, run);
-    const box = $('#evtBox');
-    const wait = ms => (instant || run.skip ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
-    const alive = () => ui.cbRun === run;
-    const show = st => { const el = box.querySelector(`[data-st="${st}"]`); if (el) el.classList.add('on'); };
-    const r = ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
-    const hp = (side, x, after) => {
-      const f = $('#f' + side); if (!f) return;
-      const lost = Math.max(0, x.hp - after.hp);
-      f.querySelector('.hpbar i').style.width = (after.hp / x.max) * 100 + '%';
-      const sEl = f.querySelector('.hpbar s'); sEl.style.left = (after.hp / x.max) * 100 + '%'; sEl.style.width = (lost / x.max) * 100 + '%';
-      f.querySelector('.hpv').textContent = after.hp;
-      f.querySelector('.hpl').textContent = lost ? ` (−${lost})` : '';
-      if (lost && !instant && !run.skip) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); const fl = f.querySelector('.dmgfly'); fl.textContent = '−' + lost; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
+    const run = ui.cbRun = {}, box = $('#evtBox'), sq = isSquadEv(ev), live = !instant;
+    const alive = () => ui.cbRun === run, fast = () => instant || run.skip;
+    const stop = {}; // interrompe la sequenza se il pannello viene chiuso o cambiato
+    const check = () => { if (!alive()) throw stop; };
+    const wait = async ms => { if (!fast()) await new Promise(r => { const id = setTimeout(r, ms); run.wake = () => { clearTimeout(id); r(); }; }); check(); };
+    const show = st => { const el = box.querySelector(`[data-st="${st}"]`); if (!el) return; el.classList.add('on'); if (!fast()) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+    const scene = Battle.create($('#cbCanvas'), {
+      left: sq ? ev.att.members : [ev.att], right: ev.def, scene: ev.scene, seed: ev.id * 97 + ev.turn,
+      colL: sideCol(ev.att), colR: sideCol(ev.def), fidL: fidOf(ev.att), fidR: fidOf(ev.def),
+    });
+    if (instant) scene.skip();
+    run.onSkip = () => { scene.skip(); if (run.wake) run.wake(); };
+    const target = scene.right[0], guns = ev.scene || {};
+    // barra dello scafo di una targa o di una nave della squadra
+    const bar = (el, hp0, hp, max) => {
+      if (!el) return;
+      const lost = Math.max(0, hp0 - hp), s = el.querySelector('.hpbar s'), l = el.querySelector('.hpl');
+      el.querySelector('.hpbar i').style.width = (hp / max) * 100 + '%';
+      s.style.left = (hp / max) * 100 + '%'; s.style.width = (lost / max) * 100 + '%';
+      el.querySelector('.hpv').textContent = hp;
+      if (l) l.textContent = lost ? `(−${lost})` : '';
+      if (lost && !fast()) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
     };
-    const kill = (side, x, after) => {
-      const f = $('#f' + side); if (!f || !after.dead) return;
-      f.classList.add('dead');
-      f.querySelector('.stamp').textContent = after.conquered ? 'Conquistata' : after.razed ? 'Rasa al suolo' : x.kind === 'natives' ? 'Sottomessi' : 'Distrutto';
+    const mark = (el, label) => { if (el) { el.classList.add('dead'); el.querySelector('.stamp').textContent = label; } };
+    const rollDie = async (id, val, n) => {
+      const d = $('#' + id);
+      if (!fast()) { d.classList.add('rolling'); for (let i = 0; i < n && !fast(); i++) { d.textContent = 1 + Math.floor(Math.random() * 6); sfx('tick'); await wait(45 + i * 6); } d.classList.remove('rolling'); }
+      d.textContent = val; d.classList.add('landed'); if (val === 6) d.classList.add('six');
+      if (!fast()) sfx('land');
     };
-    const rollDie = async (id, val) => {
-      const d = $('#' + id); if (!d) return;
-      if (!instant && !run.skip) {
-        d.classList.add('rolling');
-        for (let i = 0; i < 14 && !run.skip && alive(); i++) { d.textContent = 1 + Math.floor(Math.random() * 6); sfx('tick'); await new Promise(rs => setTimeout(rs, 55 + i * 6)); }
-        d.classList.remove('rolling');
-      }
-      d.textContent = val; d.classList.add('landed');
-      if (!instant && !run.skip) sfx('land');
-      if (val === 6) d.classList.add('six');
+    // le difese del pianeta sparano nella scena solo se hanno contato davvero nel tiro
+    const support = first => { const l = first ? [...scene.wing] : []; if (first && guns.gunsL && scene.base) l.push(scene.base); return l; };
+    const strike = async (from, dmg, hp, roll, first) => {
+      await scene.fire({ from, to: target, dmg, hp, crit: !!(roll && roll.crit), evade: !!(roll && roll.evade), kill: hp <= 0 || (ev.defAfter.dead && hp === ev.defAfter.hp), wpn: ev.fixed ? 'missile' : undefined, support: support(first) });
+      check(); bar($('#fr'), ev.def.hp, hp, ev.def.max);
     };
-    const live = !instant;
     if (live && window.Music) Music.battle(true);
-    const endBattle = () => { if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800); };
-    if (live) sfx('charge');
-    await wait(450); if (!alive()) return endBattle();
-    show('atk'); await wait(700); if (!alive()) return endBattle();
-    show('def'); await wait(700); if (!alive()) return endBattle();
-    if (r) {
-      show('dice'); await wait(250);
-      await rollDie('dieA', r.aRoll); if (!alive()) return endBattle();
-      $('#totA').innerHTML = `${r.aTot - r.aRoll} + ${r.aRoll} = <span>${r.aTot}</span>`;
-      if (r.crit && !instant && !run.skip) sfx('crit');
-      await wait(350);
-      await rollDie('dieD', r.dRoll); if (!alive()) return endBattle();
-      $('#totD').innerHTML = `${r.dTot - r.dRoll} + ${r.dRoll} = <span>${r.dTot}</span>`;
-      if (r.evade && !instant && !run.skip) sfx('evade');
-      await wait(600); if (!alive()) return endBattle();
+    try {
+      await scene.intro(); check();
+      if (sq) {
+        show('def'); await wait(450);
+        for (let i = 0; i < ev.shots.length; i++) {
+          const sh = ev.shots[i], r = sh.roll, m = $('#sm' + sh.id);
+          show('s' + i); if (m) m.classList.add('firing');
+          await rollDie('sA' + i, r.aRoll, 7); await rollDie('sD' + i, r.dRoll, 7);
+          $('#sC' + i).textContent = `${r.aTot} − ${r.dTot}`;
+          await strike(scene.left.find(e => e.id === sh.id) || scene.left[0], sh.dmg, sh.tHp, r, i === 0);
+          box.querySelector(`[data-st="s${i}"]`).classList.add('hit');
+          if (m) m.classList.remove('firing');
+          await wait(450);
+        }
+      } else {
+        const r = ev.roll && typeof ev.roll === 'object' ? ev.roll : null;
+        show('atk'); await wait(350); show('def'); await wait(450);
+        if (r) {
+          show('dice'); await wait(150);
+          await rollDie('dieA', r.aRoll, 12); $('#totA').innerHTML = `${r.aTot - r.aRoll} + ${r.aRoll} = <span>${r.aTot}</span>`;
+          await wait(200);
+          await rollDie('dieD', r.dRoll, 12); $('#totD').innerHTML = `${r.dTot - r.dRoll} + ${r.dRoll} = <span>${r.dTot}</span>`;
+          await wait(350);
+        }
+        await strike(scene.left[0], ev.dmg, ev.defAfter.dead ? 0 : ev.defAfter.hp, r, true);
+      }
+      if (ev.defAfter.dead) { bar($('#fr'), ev.def.hp, ev.defAfter.conquered ? ev.defAfter.hp : 0, ev.def.max); await wait(650); mark($('#fr'), deadLabel(ev.def, ev.defAfter)); }
+      show('calc'); await wait(ev.defAfter.dead ? 1100 : 650);
+      show('ret');
+      const mem = sq && ev.retTo ? ev.attAfter.members.find(m => m.id === ev.retTo.id) : null;
+      if (ev.ret) {
+        const to = (mem && scene.left.find(e => e.id === mem.id)) || scene.left[0], after = mem || ev.attAfter;
+        const gun = guns.gunsR && guns.gunsR.ret && scene.base, own = !ev.defAfter.dead && (!gun || ev.ret > guns.gunsR.ret);
+        await scene.fire({ from: own || !gun ? target : scene.base, to, dmg: ev.ret, hp: after.dead ? 0 : after.hp, kill: after.dead, support: own && gun ? [scene.base] : [] });
+        check();
+        if (mem) { const m0 = ev.att.members.find(m => m.id === mem.id); bar($('#sm' + mem.id), m0.hp, mem.hp, m0.max); }
+      }
+      bar($('#fl'), ev.att.hp, ev.attAfter.hp, ev.att.max);
+      await wait(ev.attAfter.dead || (mem && mem.dead) ? 1100 : 550);
+      if (sq) for (const m of ev.attAfter.members) if (m.dead) mark($('#sm' + m.id), 'Perduta');
+      if (ev.attAfter.dead) mark($('#fl'), sq ? 'Distrutta' : 'Distrutto');
+      scene.settle(sq ? scene.left.map(e => ev.attAfter.members.find(m => m.id === e.id)) : [ev.attAfter], ev.defAfter);
+      const [res, cls] = combatResult(ev), head = $('#cbHead');
+      head.classList.remove('pending'); head.classList.add(cls, 'reveal');
+      $('#cbTitle').textContent = res;
+      if (live) sfx(cls === 'lose' ? 'lose' : 'win');
+      if (live && ev.role === 'att') setTimeout(() => { if (alive()) lootSfx(ev); }, run.skip ? 300 : 1100);
+      box.classList.add('done'); $('#cbEnd').classList.add('on');
+      const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
+      const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus({ preventScroll: true }); }
+      if (live) { await new Promise(r => setTimeout(r, run.skip ? 100 : 1500)); if (alive() && innerHeight > 700 && box.querySelector('.ev-loot')) $('#cbEnd').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    } catch (e) { if (e !== stop) throw e; } finally {
+      if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800);
     }
-    show('calc');
-    const beam = $('#cbBeam'); if (beam && !instant && !run.skip) { beam.classList.add('fire'); sfx('shot'); }
-    await wait(450); if (!alive()) return endBattle();
-    if (!instant && !run.skip) sfx(ev.defAfter.dead ? 'boom' : 'hit');
-    hp('r', ev.def, ev.defAfter);
-    await wait(500); kill('r', ev.def, ev.defAfter);
-    await wait(ev.defAfter.dead ? 900 : 500); if (!alive()) return endBattle();
-    show('ret');
-    if (ev.ret) {
-      const b2 = $('#cbBeam2'); if (b2 && !instant && !run.skip) { b2.classList.add('fire'); sfx('shot'); }
-      await wait(450); if (!alive()) return endBattle();
-      if (!instant && !run.skip) sfx(ev.attAfter.dead ? 'boom' : 'hit');
-    }
-    hp('l', ev.att, ev.attAfter);
-    await wait(400); kill('l', ev.att, ev.attAfter);
-    await wait(500); if (!alive()) return endBattle();
-    const [res, cls] = combatResult(ev);
-    const head = $('#cbHead'); head.classList.remove('pending'); head.classList.add(cls, 'reveal');
-    $('#cbTitle').textContent = res;
-    if (live) sfx(cls === 'lose' ? 'lose' : 'win');
-    if (live && ev.role === 'att') setTimeout(() => { if (alive()) lootSfx(ev); }, run.skip ? 300 : 1100);
-    endBattle();
-    $('#cbEnd').classList.add('on');
-    const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
-    const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus(); }
   }
   function eventHTML(ev) {
     if (ev.type === 'combat') return combatHTML(ev);
@@ -2297,11 +2238,11 @@
       ? `${skip}<span class="hint"></span><button id="evtNext" class="primary" ${isCombat ? 'disabled' : ''}>Continua</button>`
       : `<button id="evtPrev" ${idx > 0 ? '' : 'disabled'}>← Precedente</button><span class="hint">${idx + 1} di ${evs.length}</span>${isCombat ? '<button id="evtReplay">Rivedi lo scontro</button>' : ''}<button id="evtOlder" ${idx < evs.length - 1 ? '' : 'disabled'}>Successivo →</button><button id="evtClose" class="primary">Chiudi</button>`;
     $('#evtBox').innerHTML = eventHTML(ev) + `<footer class="modal-foot ev-foot">${foot}</footer>`;
-    $('#evtBox').classList.toggle('combat', isCombat);
+    $('#evtBox').classList.toggle('combat', isCombat); $('#evtBox').classList.remove('done'); $('#evtBox').scrollTop = 0;
     $('#evt').classList.remove('hidden');
     if (isCombat) playCombat(ev, mode === 'log');
     else if (mode === 'new') lootSfx(ev);
-    const sk = $('#evtSkip'); if (sk) sk.onclick = () => { if (ui.cbRun) ui.cbRun.skip = true; };
+    const sk = $('#evtSkip'); if (sk) sk.onclick = () => { if (ui.cbRun) { ui.cbRun.skip = true; if (ui.cbRun.onSkip) ui.cbRun.onSkip(); } };
     if (mode === 'new') {
       updateEvtCount();
       $('#evtNext').onclick = () => {

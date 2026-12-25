@@ -1019,10 +1019,25 @@ function afterInfo(g, h, tg, before) {
   }
   return a;
 }
+// ambientazione dello scontro per la scena animata: corpo celeste, navi di scorta e difese planetarie che sparano davvero.
+// Va calcolata prima dei danni, quando tutte le navi sono ancora al loro posto.
+function sceneInfo(g, h, tg, att, guns, support) {
+  const body = o => (o && o.ptype ? { ptype: o.ptype, seed: o.seed, ring: !!o.ring, moon: o.kind === 'moon', name: o.name } : null);
+  const o = h.obj, sc = { neb: !!h.neb, where: o && o.name ? o.name : `settore ${h.q}, ${h.r}` };
+  if (o && o.ptype) sc.planet = Object.assign(body(o), { col: !!o.col, side: tg.kind !== 'unit' ? 'r' : o.col ? (tg.u.s === o.owner ? 'r' : att.s === o.owner ? 'l' : 'c') : 'c' });
+  else if (o && o.kind !== 'nest') sc.obj = { kind: o.kind, cls: o.cls, dens: o.dens };
+  if (guns) sc.gunsR = { atk: guns.atk, ret: guns.ret, name: guns.name };
+  if (tg.kind === 'unit' && att.s >= 0) {
+    const at = g.hexes[key(att.q, att.r)], here = planetGuns(g, h, att.s), pg = here || planetGuns(g, at, att.s);
+    if (pg && pg.atk) { sc.gunsL = { atk: pg.atk, name: pg.name }; if (!here) sc.planet = Object.assign(body(at.obj), { col: true, side: 'l' }); }
+  }
+  if (tg.kind === 'unit') sc.escort = g.units.filter(u => u !== tg.u && u.s === tg.u.s && u.q === h.q && u.r === h.r).slice(0, 6).map(u => ({ type: u.type, race: u.race }));
+  if (support && support.length) sc.wing = support.map(u => ({ type: u.type }));
+  return sc;
+}
 // registra un combattimento per attaccante e difensore
 function combatEvent(g, att, attAfter, defB, defA, info, h, evAtt) {
-  const where = h.obj && h.obj.name ? h.obj.name : `settore ${h.q}, ${h.r}`;
-  const base = { type: 'combat', where, att, attAfter, def: defB, defAfter: defA, ...info };
+  const base = { type: 'combat', where: info.scene.where, att, attAfter, def: defB, defAfter: defA, ...info };
   if (evAtt) { const keep = { id: evAtt.id, turn: evAtt.turn, act: evAtt.act, loot: evAtt.loot, notes: evAtt.notes }; Object.assign(evAtt, JSON.parse(JSON.stringify(base)), { role: 'att', id: keep.id, turn: keep.turn, act: keep.act, loot: keep.loot, notes: info.notes.concat(keep.notes) }); }
   else if (att.seat >= 0) pushEvent(g, att.seat, Object.assign({ role: 'att' }, JSON.parse(JSON.stringify(base))));
   if (defB.seat >= 0 && defB.seat !== att.seat) pushEvent(g, defB.seat, Object.assign({ role: 'def', act: -1 }, JSON.parse(JSON.stringify(base))));
@@ -1505,6 +1520,7 @@ function doAttack(g, u, h, dmgOverride, support) {
     // l'evento di combattimento viene creato prima, così il bottino si aggancia a lui
     const ev = att.seat >= 0 ? pushEvent(g, att.seat, { type: 'combat', role: 'att' }) : null;
     const guns = tg.kind === 'unit' && !dmgOverride && !modFx(u, 'emp') ? planetGuns(g, h, tg.u.s) : null;
+    const scene = sceneInfo(g, h, tg, u, guns, support);
     const ret = damageTarget(g, u.s, h, tg, dmg, u);
     const defA = afterInfo(g, h, tg, defB);
     log(g, `${nameOf(g, u.s)}: ${unitName(u)} colpisce ${label} per ${dmg} danni${ret ? `, contrattacco di ${ret}` : ''}.`, u.s);
@@ -1520,7 +1536,7 @@ function doAttack(g, u, h, dmgOverride, support) {
     if (tg.kind === 'colony' && defB.def) notes.push(`Le difese della colonia (${defB.def}) generano il contrattacco.`);
     if (tg.kind === 'colony' && defA.hp <= 1) notes.push('Le difese del pianeta sono annientate, ma le navi non bastano per conquistarlo: servono truppe da sbarco.');
     if (guns && guns.ret) notes.push(`Battaglia in orbita: le difese di ${guns.name} hanno sparato insieme al difensore (${guns.ret} danni nel contrattacco).`);
-    combatEvent(g, att, attAfter, defB, defA, { dmg, roll, fixed: dmgOverride || 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, notes }, h, ev);
+    combatEvent(g, att, attAfter, defB, defA, { scene, dmg, roll, fixed: dmgOverride || 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, notes }, h, ev);
     return null;
   });
 }
@@ -1539,6 +1555,7 @@ function doSquadAttack(g, grp, h) {
     const ev = pushEvent(g, s, { type: 'combat', role: 'att' });
     const shots = [];
     const guns = tg.kind === 'unit' && !modFx(lead, 'emp') ? planetGuns(g, h, tg.u.s) : null;
+    const scene = sceneInfo(g, h, tg, lead, guns, null);
     let ret = 0, total = 0;
     g._grp = new Set(grp);
     for (const x of grp) {
@@ -1572,7 +1589,7 @@ function doSquadAttack(g, grp, h) {
     if (tg.kind === 'colony' && defB.def) notes.push(`Le difese della colonia (${defB.def}) generano il contrattacco.`);
     if (tg.kind === 'colony' && defA.hp <= 1) notes.push('Le difese del pianeta sono annientate, ma le navi non bastano per conquistarlo: servono truppe da sbarco.');
     if (guns && guns.ret) notes.push(`Battaglia in orbita: le difese di ${guns.name} hanno sparato insieme al difensore (${guns.ret} danni nel contrattacco).`);
-    combatEvent(g, att, attAfter, defB, defA, { dmg: total, roll: shots[0] ? shots[0].roll : null, shots, fixed: 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, retTo, notes }, h, ev);
+    combatEvent(g, att, attAfter, defB, defA, { scene, dmg: total, roll: shots[0] ? shots[0].roll : null, shots, fixed: 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, retTo, notes }, h, ev);
     return null;
   });
 }
@@ -2493,12 +2510,13 @@ function aliensTurn(g) {
       const dmg = roll.dmg;
       const label = t.type ? unitName(t) : 'la colonia su ' + h.obj.name;
       const attI = unitInfo(g, a), defB = targetInfo(g, h, tg);
+      const scene = sceneInfo(g, h, tg, a, tg.kind === 'unit' ? planetGuns(g, h, t.s) : null, null);
       const ret = damageTarget(g, -1, h, tg, dmg, a);
       const defA = afterInfo(g, h, tg, defB);
       log(g, `${D.ALIENS[a.race].n} attacca ${label} di ${nameOf(g, victim)} (${dmg} danni).`, victim);
       report(g, victim, `${D.ALIENS[a.race].n} ha attaccato ${label} (${dmg} danni).`);
       if (ret) { a.hp -= ret; if (a.hp <= 0) { killUnit(g, a); log(g, `${D.ALIENS[a.race].n} viene abbattuto dalla risposta difensiva.`, victim); } }
-      combatEvent(g, attI, Object.assign({}, attI, { hp: Math.max(0, a.hp), dead: !g.units.includes(a) }), defB, defA, { dmg, roll, fixed: 0, ret, retBlocked: 0, notes: ['Attacco alieno durante il turno degli alieni.'] }, h);
+      combatEvent(g, attI, Object.assign({}, attI, { hp: Math.max(0, a.hp), dead: !g.units.includes(a) }), defB, defA, { scene, dmg, roll, fixed: 0, ret, retBlocked: 0, notes: ['Attacco alieno durante il turno degli alieni.'] }, h);
     }
   }
 }
