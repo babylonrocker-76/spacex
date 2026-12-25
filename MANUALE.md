@@ -1,10 +1,10 @@
 # Dominio Profondo · Manuale di gioco
 
-**Versione 2.9** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
+**Versione 3.2** · gioco di strategia spaziale a turni, da 1 a 4 giocatori, ognuno nel proprio browser.
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 3.1. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 3.2. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -92,9 +92,16 @@ Per ogni posto occupato dall'IA l'host sceglie **livello** e **strategia** diret
 
 | Livello | Entrate | Ordini di costruzione | Attacca i giocatori dal turno | Comportamento |
 | --- | --- | --- | --- | --- |
-| **Facile** | 80% | -1 | 45 | Produce meno, costruisce piano e attacca i giocatori umani solo molto tardi. Accetta volentieri tregue e scambi. |
-| **Normale** | 100% | 0 | 25 | L'avversario classico: si espande, ricerca e dopo il turno 25 attacca chi gli capita vicino. |
-| **Difficile** | 125% | +1 | 14 | Entrate +25%, un ordine di costruzione in più a turno, attacca presto e tratta solo se ci guadagna. |
+| **Facile** | 80% | 1 o più, ridotti | 45 | Produce meno, costruisce piano e attacca i giocatori umani solo molto tardi. Accetta volentieri tregue e scambi. |
+| **Normale** | 100% | 2, più 1 ogni 4 colonie | 16 | Avversario esperto: si espande in fretta, ricerca con un piano, muove le navi in squadra e dal turno 16 circa sbarca sulle colonie nemiche. Entrate uguali alle tue. |
+| **Difficile** | 125% | tutti i cantieri liberi | 9 | Entrate +25%. Costruisce in ogni cantiere libero, compra le carte migliori, attacca già dal turno 9 circa con flotta e truppe e prende di mira chi sta per vincere. |
+
+Dalla versione 3.2 i livelli normale e difficile usano un'IA nuova, che gioca con le stesse regole di un giocatore: stessi costi, stessi ordini per turno, e deve esplorare la galassia per scoprirla. L'unico vantaggio nascosto sono le entrate +25% del livello difficile. Che cosa aspettarsi:
+
+- **Economia:** sceglie edifici e potenziamenti in base a quanto rendono, tiene in equilibrio ogni pianeta e fonda colonie anche con la carta Squadra di sbarco.
+- **Guerra:** raduna le navi in squadre, attacca solo se i conti tornano, abbatte le difese, tiene l'orbita e fa scendere le truppe. Ritira e ripara le navi danneggiate. Se la attacchi per primo, risponde anche prima del turno indicato.
+- **Difesa:** torna indietro se una colonia è minacciata, arruola fanteria e schiera presidi.
+- **Diplomazia:** dopo un rifiuto non cambia idea per 5 turni, non concede due tregue di fila e non firma la pace con chi è in testa oltre i 108 punti. I turni di attacco cambiano un po' con la strategia: la conquistatrice parte 4 turni prima, la scienziata e la mercante 4 dopo.
 
 | Strategia | Come gioca |
 | --- | --- |

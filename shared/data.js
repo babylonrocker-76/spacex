@@ -15,8 +15,8 @@
   // Difficoltà e strategie dell'intelligenza artificiale
   D.AIDIFF = {
     easy: { n: 'Facile', inc: 0.8, builds: -1, aggro: 45, d: 'Produce meno, costruisce piano e attacca i giocatori umani solo molto tardi. Accetta volentieri tregue e scambi.' },
-    normal: { n: 'Normale', inc: 1, builds: 0, aggro: 25, d: 'L\'avversario classico: si espande, ricerca e dopo il turno 25 attacca chi gli capita vicino.' },
-    hard: { n: 'Difficile', inc: 1.25, builds: 1, aggro: 14, d: 'Entrate +25%, un ordine di costruzione in più a turno, attacca presto e tratta solo se ci guadagna.' },
+    normal: { n: 'Normale', inc: 1, builds: 0, aggro: 16, d: 'Avversario esperto: si espande in fretta, ricerca con un piano, muove le navi in squadra e dal turno 16 circa sbarca sulle colonie nemiche. Entrate uguali alle tue.' },
+    hard: { n: 'Difficile', inc: 1.25, builds: 1, aggro: 9, d: 'Entrate +25%. Costruisce in ogni cantiere libero, compra le carte migliori, attacca già dal turno 9 circa con flotta e truppe e prende di mira chi sta per vincere.' },
   };
   D.AISTYLE = {
     rnd: { n: 'A sorpresa', d: 'La strategia viene scelta a caso all\'avvio e si scopre giocando.' },
