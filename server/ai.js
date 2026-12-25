@@ -21,11 +21,11 @@ module.exports = E => {
     trade: { fleet: 0.8, aggro: 4, sci: 1, cr: 1.35, cols: 1 },
   };
   const RESEARCH = {
-    balanced: ['industria', 'comunicazioni', 'agricoltura', 'raffinazione', 'automazione', 'geotermia', 'difesaplan', 'megastrutture'],
-    conquer: ['industria', 'raffinazione', 'comunicazioni', 'difesaplan', 'balistica', 'agricoltura', 'automazione', 'megastrutture'],
-    expand: ['agricoltura', 'industria', 'comunicazioni', 'geotermia', 'automazione', 'raffinazione', 'difesaplan'],
+    balanced: ['industria', 'comunicazioni', 'difesaplan', 'agricoltura', 'raffinazione', 'automazione', 'geotermia', 'megastrutture', 'robotica'],
+    conquer: ['industria', 'difesaplan', 'comunicazioni', 'raffinazione', 'balistica', 'agricoltura', 'automazione', 'megastrutture'],
+    expand: ['agricoltura', 'industria', 'comunicazioni', 'difesaplan', 'geotermia', 'automazione', 'raffinazione'],
     science: ['comunicazioni', 'industria', 'agricoltura', 'raffinazione', 'quantica', 'geotermia', 'fusione', 'automazione'],
-    trade: ['comunicazioni', 'industria', 'agricoltura', 'raffinazione', 'automazione', 'geotermia', 'difesaplan'],
+    trade: ['comunicazioni', 'industria', 'agricoltura', 'difesaplan', 'raffinazione', 'automazione', 'geotermia'],
   };
   const FIX = { en: ['fusion', 'gascol', 'geo', 'solar'], food: ['farm', 'hydro'], water: ['desal', 'icex'] };
   // carte utili da comprare al mercato e quante copie tenerne nel mazzo
@@ -59,6 +59,7 @@ module.exports = E => {
   function quiet(c, a) { c.g._quiet = true; try { return E.act(c.g, c.s, a); } finally { delete c.g._quiet; } }
   const mine = c => c.g.units.filter(u => u.s === c.s);
   const isWar = u => u.atk > 0 && !!D.SHIPS[u.type].conquer;
+  const isTroopType = u => !!(D.SHIPS[u.type] && D.SHIPS[u.type].gatk);
   const isTroop = u => !!D.SHIPS[u.type].gatk;
   const freeWorld = (c, h) => h.obj && (h.obj.kind === 'planet' || h.obj.kind === 'moon') && h.obj.owner === null && !h.obj.natives && !c.foes.some(u => u.q === h.q && u.r === h.r);
   const threatNear = (c, h, r) => sum(c.foes.filter(u => u.atk > 0 && dist(u, h) <= r), u => u.atk + u.hp / 4);
@@ -118,6 +119,20 @@ module.exports = E => {
     for (const gr of out) if (gr.length > 1) { const sq = c.g.sqSeq = (c.g.sqSeq || 0) + 1; gr.forEach(u => { u.sq = sq; }); }
     return out.sort((a, b) => sum(b, u => u.hp) - sum(a, u => u.hp));
   }
+  // integrità sotto la quale le truppe possono sbarcare
+  const softHp = (c, h) => Math.floor(R.colonyStats(h.obj, R.faction(c.g.players[h.obj.owner])).maxhp * D.LAND_HP);
+  const landed = (c, h) => h.obj.col && h.obj.col.inv && h.obj.col.inv.s === c.s;
+  // le truppe disponibili bastano a prendere questa colonia, una volta abbattute le difese?
+  function canTake(c, h, gr) {
+    if (landed(c, h)) return true;
+    const p = h.obj, us = mine(c).filter(isTroop);
+    if (!us.length || p.col.inv) return false;
+    const hp = p.col.hp;
+    p.col.hp = Math.min(hp, softHp(c, h));
+    const gar = E.garrisonOf(c.g, h, E.breachOf(us));
+    p.col.hp = hp;
+    return R.groundForecast(us, p.ptype, R.orbitSupport(gr), gar, { stance: 'assault', chrono: (p.col.mods || []).includes('chrono') }).win;
+  }
   // esito medio di un attacco del gruppo su un settore
   function estimate(c, gr, h) {
     const tgs = E.hostileTargets(c.g, c.s, h).filter(t => t.kind !== 'unit' || c.vis.has(key(h.q, h.r)));
@@ -126,13 +141,13 @@ module.exports = E => {
       const df = E.defenseOf(c.g, h, tg);
       const def = df.base + sum(df.bon, x => x.v), planet = tg.kind !== 'unit';
       const dmg = sum(gr, u => (Math.max(1, u.atk - def + 3 + (planet ? E.modFx(u, 'siegeDmg') : 0)) + 0.7) * (planet && D.SHIPS[u.type].siege || 1));
-      let hp, ret;
-      if (tg.kind === 'unit') { hp = tg.u.hp; ret = tg.u.atk > 0 ? tg.u.atk / 2 + 0.5 : 0; }
+      let hp, ret, guns = 0;
+      if (tg.kind === 'unit') { const pg = gr.every(u => E.modFx(u, 'emp')) ? null : E.planetGuns(c.g, h, tg.u.s); hp = tg.u.hp; guns = pg ? pg.ret : 0; ret = (tg.u.atk > 0 ? tg.u.atk / 2 + 0.5 : 0) + guns; }
       else if (tg.kind === 'nest') { hp = h.obj.hp; ret = 3; }
       else if (tg.kind === 'natives') { hp = h.obj.natives.hp; ret = 3; }
-      else { const st = R.colonyStats(h.obj, R.faction(c.g.players[h.obj.owner])); hp = h.obj.col.hp; ret = Math.floor(st.def / 2) + st.ret; }
+      else { const st = R.colonyStats(h.obj, R.faction(c.g.players[h.obj.owner])); hp = h.obj.col.hp - softHp(c, h); ret = guns = Math.floor(st.def / 2) + st.ret; if (hp <= 0) { rounds += 2; continue; } rounds += 2; }
       const n = Math.max(1, Math.ceil(hp / dmg));
-      rounds += n; loss += ret * (n - 1) + (tg.kind === 'unit' ? tg.u.atk * 0.7 * (n - 1) : 0);
+      rounds += n; loss += ret * (n - 1) + guns + (tg.kind === 'unit' ? tg.u.atk * 0.7 * (n - 1) : 0);
     }
     return { n: tgs.length, rounds, loss };
   }
@@ -146,7 +161,7 @@ module.exports = E => {
       const h = g.hexes[key(u.q, u.r)];
       const near = c.cols.reduce((m, x) => Math.min(m, dist(x, h)), 99);
       if (u.s >= 0 && g.turn < c.aggro && near > 2 && !hit(u.s)) continue;
-      add(h, 4 + (u.s >= 0 ? u.atk * 0.6 : 0) + (near <= 2 && u.atk > 0 ? 12 - 3 * near : 0), 'unit');
+      add(h, 4 + (u.s >= 0 ? u.atk * 0.6 : 0) + (near <= 2 && (u.atk > 0 || isTroopType(u)) ? 12 - 3 * near : 0) + (h.obj && h.obj.owner === c.s && h.obj.col && h.obj.col.inv ? 15 : 0), 'unit');
     }
     for (const h of c.known) {
       const o = h.obj;
@@ -155,7 +170,7 @@ module.exports = E => {
       else if (o.natives) add(h, 7, 'natives');
       else if (o.col && E.foe(g, c.s, o.owner) && (g.turn >= c.aggro || hit(o.owner))) {
         const cap = g.players[o.owner].capital === key(h.q, h.r);
-        add(h, (14 + sum(o.tiles, t => (t.b ? t.lv || 1 : 0)) * 1.1 + (cap ? 8 : 0)) * lead(o.owner) * (c.style === 'conquer' ? 1.3 : 1), 'colony');
+        add(h, (14 + sum(o.tiles, t => (t.b ? t.lv || 1 : 0)) * 1.1 + (cap ? 8 : 0)) * lead(o.owner) * (c.style === 'conquer' ? 1.3 : 1) * (landed(c, h) ? 3 : 1) * (c.pl.aiGoal === key(h.q, h.r) ? 1.5 : 1), 'colony');
       }
     }
     return [...out.values()];
@@ -168,7 +183,8 @@ module.exports = E => {
       const a = approach(c, D0, t.h, 1);
       if (!a) continue;
       const est = estimate(c, gr, t.h);
-      if (!est.n) continue;
+      if (process.env.DBG && t.kind==='colony' && c.g.turn%6===0 && t.h) console.log(c.g.turn,'S'+c.s,'gr',gr.length,sum(gr,u=>u.hp),'d',a.d,'hp',t.h.obj.col.hp,'def',R.colonyStats(t.h.obj).def,'est',JSON.stringify(est),'take',canTake(c,t.h,gr),'guard',c.foes.filter(u=>dist(u,t.h)<=2).length);
+      if (!est.n || (t.kind === 'colony' && ((c.spear && c.spear.h !== t.h && !landed(c, t.h)) || !canTake(c, t.h, gr)))) continue;
       // le navi nemiche attorno al bersaglio contano come rischio
       const guard = sum(c.foes.filter(u => u.atk > 0 && dist(u, t.h) <= 2 && !(u.q === t.h.q && u.r === t.h.r)), u => u.atk);
       const risk = est.loss + guard * 0.6 * est.rounds;
@@ -198,9 +214,14 @@ module.exports = E => {
   function rallyPoint(c) {
     const ports = c.cols.filter(h => R.colonyStats(h.obj, c.fac).port);
     const pool = ports.length ? ports : c.cols;
-    return pool.slice().sort((a, b) => threatNear(c, b, 3) - threatNear(c, a, 3) || frontier(c, a) - frontier(c, b))[0];
+    // punto di raduno stabile: cambia solo se è molto più vicino al fronte
+    const cost = h => frontier(c, h) - (key(h.q, h.r) === c.pl.aiRally ? 3 : 0) - (h.obj.tiles.length > 40 ? 1 : 0);
+    const best = pool.slice().sort((a, b) => cost(a) - cost(b))[0];
+    c.pl.aiRally = best && key(best.q, best.r);
+    return best;
   }
   function fleet(c) {
+    if (process.env.DBG && c.g.turn%6===0) console.log(c.g.turn,'S'+c.s,'cols',c.enemyCols.length,'war',mine(c).filter(isWar).length,'troops',mine(c).filter(isTroop).length,'expl',Object.keys(c.pl.explored).length+'/'+c.hexes.length);
     const { g } = c;
     const rally = rallyPoint(c);
     for (const gr of groups(c)) {
@@ -220,7 +241,17 @@ module.exports = E => {
         if (t) {
           if (dist(lead, t.h) > 1) advance(c, lead, D0, t.a.k);
           c.taken.add(key(t.h.q, t.h.r));
+          if (t.kind === 'colony' && !c.spear) { c.spear = { h: t.h, lead }; c.pl.aiGoal = key(t.h.q, t.h.r); }
           if (dist(lead, t.h) > 1) break;
+          if (t.kind === 'colony') {
+            // difese abbattute e orbita libera: la flotta si mette sopra il pianeta e copre lo sbarco
+            if (!c.foes.some(u => u.q === t.h.q && u.r === t.h.r) && t.h.obj.col.hp <= softHp(c, t.h)) {
+              if (dist(lead, t.h)) { const D1 = distances(c, lead), a = approach(c, D1, t.h, 0); if (a) advance(c, lead, D1, a.k); }
+              const near = ready.length && chooseTarget(c, ready, targets(c).filter(x => x.kind === 'unit'), distances(c, lead), true);
+              if (near) act(c, { type: 'attack', unit: ready[0].id, q: near.h.q, r: near.h.r });
+              break;
+            }
+          }
           combatCards(c, live, t.h);
           const shooter = ready.find(u => g.units.includes(u));
           if (!shooter || act(c, { type: 'attack', unit: shooter.id, q: t.h.q, r: t.h.r })) break;
@@ -242,28 +273,52 @@ module.exports = E => {
     }
     for (const u of mine(c)) delete u.sq;
   }
-  // truppe da sbarco: seguono la flotta e sbarcano quando l'orbita è libera
+  // ---------- truppe ----------
+  const forecast = (c, h, us, stance) => E.invasionForecast(c.g, c.s, h, us, stance);
   function troops(c) {
-    const { g } = c;
-    const us = mine(c).filter(isTroop);
-    if (!us.length) return;
-    const force = sum(us, u => D.SHIPS[u.type].gatk);
-    const goals = c.enemyCols.filter(h => g.turn >= c.aggro && !c.foes.some(u => u.atk > 0 && dist(u, h) <= 1) && E.garrisonOf(g, h).base < force).concat(c.known.filter(h => h.obj && h.obj.natives && E.garrisonOf(g, h).base < force));
+    const { g, s } = c;
+    // leva dove il nemico è sbarcato o sta assediando; altrove le truppe tornano disponibili
+    for (const h of c.cols) {
+      const col = h.obj.col, k = key(h.q, h.r), st = R.colonyStats(h.obj, c.fac);
+      const siege = c.foes.some(u => u.s >= 0 && dist(u, h) <= 1 && (u.atk > 1 || isTroopType(u)));
+      if (col.inv || (siege && col.hp < st.maxhp * 0.75)) act(c, { type: 'levy', hex: k });
+      else if (g.turn >= c.aggro && !threatNear(c, h, 4)) for (let i = (col.troops || []).length - 1; i >= (frontier(c, h) <= 5 ? 1 : 0); i--) quiet(c, { type: 'embark', hex: k, i });
+    }
+    // ordini a chi combatte già a terra
+    for (const h of c.hexes) if (h.obj && landed(c, h)) {
+      const best = ['assault', 'advance', 'dig'].map(id => ({ id, f: forecast(c, h, [], id) })).filter(x => x.f.win).sort((a, b) => a.f.turns - b.f.turns)[0];
+      act(c, { type: 'stance', hex: key(h.q, h.r), stance: best ? best.id : 'dig' });
+    }
+    const us = mine(c).filter(u => isTroop(u) && !u.acted);
     const rally = rallyPoint(c);
+    const menaced = c.cols.filter(h => threatNear(c, h, 2) > 6 || h.obj.col.inv).sort((a, b) => (b.obj.col.inv ? 1 : 0) - (a.obj.col.inv ? 1 : 0) || threatNear(c, b, 2) - threatNear(c, a, 2));
+    const natives = c.known.filter(h => h.obj && h.obj.natives && E.garrisonOf(g, h).base + 3 < sum(us, u => D.SHIPS[u.type].gatk));
     for (const u of us) {
       if (!g.units.includes(u)) continue;
-      const D0 = distances(c, u, true);
-      const t = goals.map(h => ({ h, a: approach(c, D0, h, 0) })).filter(x => x.a && x.a.d < 30).sort((a, b) => a.a.d - b.a.d)[0] || (rally && { a: approach(c, D0, rally, 0) });
-      if (t && t.a) advance(c, u, D0, t.a.k);
+      const D0 = distances(c, u, !c.spear);
+      let to = null;
+      if (c.spear) {
+        // segue la flotta d'assalto e la raggiunge sopra il pianeta
+        const l = c.spear.lead, at = g.units.includes(l) ? l : null;
+        to = at && approach(c, D0, at, 0);
+      }
+      if (!to) {
+        const post = menaced.find(h => (h.obj.col.troops || []).length < E.garrisonCap(R.colonyStats(h.obj, c.fac)) && !h.obj.col.inv && dist(h, u) <= 6);
+        const a = post && approach(c, D0, post, 0);
+        if (a) { if (advance(c, u, D0, a.k)) act(c, { type: 'garrison', unit: u.id }); continue; }
+        const n = natives.map(h => approach(c, D0, h, 0)).filter(x => x && x.d < 12).sort((x, y) => x.d - y.d)[0];
+        to = n || (rally && approach(c, D0, rally, 0));
+      }
+      if (to) advance(c, u, D0, to.k);
     }
     const seen = new Set();
     for (const u of us) {
       const k = key(u.q, u.r), h = g.hexes[k];
       if (!g.units.includes(u) || seen.has(k)) continue;
       seen.add(k);
-      if (!h.obj || !((h.obj.col && E.foe(g, c.s, h.obj.owner)) || h.obj.natives)) continue;
-      const here = us.filter(x => g.units.includes(x) && x.q === u.q && x.r === u.r && !x.acted);
-      if (sum(here, x => D.SHIPS[x.type].gatk) >= E.garrisonOf(g, h).base + 1) act(c, { type: 'invade', unit: u.id });
+      if (!h.obj || E.landingError(g, s, h)) continue;
+      const here = us.filter(x => g.units.includes(x) && x.q === u.q && x.r === u.r);
+      if (landed(c, h) || forecast(c, h, here, 'assault').win) act(c, { type: 'invade', unit: u.id });
     }
     refresh(c);
   }
@@ -316,11 +371,14 @@ module.exports = E => {
       if (boost >= 0 && pl.cp >= 1 && t.a.d > u.mp && t.a.d <= u.mp + 3) act(c, { type: 'play', i: boost, unit: u.id });
       if (advance(c, u, D0, t.a.k)) { act(c, { type: 'colonize', unit: u.id }); refresh(c); }
     }
+    const RAD = (g.radius || 9) - 2;
+    const slots = [[-RAD, 0], [RAD, 0], [RAD, -RAD], [-RAD, RAD]].slice(0, g.players.length).map(([q, r]) => g.hexes[key(q, r)]).filter(h => h && !pl.explored[key(h.q, h.r)]);
+    c.lost = g.turn > 5 && slots.length ? slots : null;
     for (const u of mine(c).filter(x => x.type === 'scout')) {
       for (let step = 0; step < 3 && u.mp > 0 && g.units.includes(u); step++) {
         const D0 = distances(c, u, true);
         const w = c.known.filter(h => h.obj && h.obj.kind === 'wreck' && !c.taken.has(key(h.q, h.r))).map(h => ({ h, a: approach(c, D0, h, 0) })).filter(x => x.a).sort((a, b) => a.a.d - b.a.d)[0];
-        if (w && !u.acted && w.a.d <= 12) {
+        if (w && !u.acted && w.a.d <= (c.lost ? 6 : 12)) {
           c.taken.add(key(w.h.q, w.h.r));
           if (!advance(c, u, D0, w.a.k)) break;
           act(c, { type: 'salvage', unit: u.id });
@@ -353,7 +411,9 @@ module.exports = E => {
       const n = neighbors(h.q, h.r).filter(([q, r]) => { const x = key(q, r); return c.g.hexes[x] && !ex[x]; }).length + (ex[k] ? 0 : 1);
       if (!n) continue;
       const home = c.cols.reduce((m, x) => Math.min(m, dist(x, h)), 99);
-      const v = n - Math.max(0, d - u.mp) * 1.2 - home * (c.g.turn < 12 ? 0.35 : 0.05) + Math.min(d, u.mp) * 0.5;
+      // dopo i primi turni va a cercare le capitali avversarie, che stanno agli angoli della galassia
+      const slot = c.lost ? Math.min(...c.lost.map(x => dist(x, h))) : 0;
+      const v = n - Math.max(0, d - u.mp) * (c.lost ? 0.6 : 1.2) - slot * 0.9 - home * (c.g.turn < 12 ? 0.35 : 0.05) + Math.min(d, u.mp) * 0.5;
       if (!best || v > best.v) best = { k, v };
     }
     if (best) return best.k;
@@ -428,13 +488,13 @@ module.exports = E => {
     }
     // riparazioni e potenziamenti allo spazioporto
     let left = c.LV.upgrades;
-    for (const u of mine(c).filter(isWar).sort((a, b) => b.max - a.max)) {
+    for (const u of mine(c).filter(u => isWar(u) || isTroop(u)).sort((a, b) => b.max - a.max)) {
       const h = g.hexes[key(u.q, u.r)];
       if (!h.obj || h.obj.owner !== c.s || !h.obj.col || !R.colonyStats(h.obj, c.fac).port) continue;
       if (u.hp < u.max) quiet(c, { type: 'repair', unit: u.id });
-      for (const id of ['guns', 'armor', 'fusion', 'shield', 'pbombs', 'pierce', 'emp', 'engines']) {
+      for (const id of isTroop(u) ? ['exo', 'rail'] : ['guns', 'armor', 'fusion', 'shield', 'pbombs', 'pierce', 'emp', 'engines']) {
         const up = D.UPGRADES[id];
-        if (left <= 0 || (u.up || []).includes(id) || !pl.techs.includes(up.tech) || pl.res.cr < up.cost.cr + 60 || pl.res.met < up.cost.met + 50) continue;
+        if (!D.canUpgrade(u, id) || left <= 0 || (u.up || []).includes(id) || !pl.techs.includes(up.tech) || pl.res.cr < up.cost.cr + 60 || pl.res.met < up.cost.met + 50) continue;
         if (!quiet(c, { type: 'upgrade', unit: u.id, up: id })) left--;
       }
     }
@@ -482,7 +542,7 @@ module.exports = E => {
       if (b.hand && tot.hand < 2 && !c.handQueued) x += 5;
       if (bid === 'port') x += planned('port') ? -20 : !c.ports ? 100 : c.ports < 1 + c.cols.length / 5 && fr < 12 ? 4 : -6;
       if (bid === 'store') x += Math.max(pl.res.met, pl.res.food) > tot.store * 0.75 ? 5 : 0;
-      if (bid === 'barracks') x += isPort && !planned('barracks') && !c.barracks ? 5 : -5;
+      if (bid === 'barracks') x += isPort && !planned('barracks') && !c.barracks ? (g.turn >= c.aggro - 6 ? 14 : 2) : -5;
       if (['antenna', 'xeno', 'barracks', 'bunker', 'silo', 'ion', 'shield', 'relay', 'assembly'].includes(bid) && planned(bid)) x -= 4;
       if (forge === h && ['factory', 'assembly'].includes(bid) && !planned(bid)) x += 60;
       return x;
@@ -596,17 +656,24 @@ module.exports = E => {
     const wantCol = () => !dying && count(x => x.colonizer) < Math.min(c.LV.parallel, 1 + Math.floor(c.cols.length / 2), worlds.length) && c.cols.length + count(x => x.colonizer) < maxCols(c);
     const press = Math.max(0, ...c.cols.map(h => threatNear(c, h, 4)));
     const war = () => count((x, t) => x.conquer && x.atk > 0);
-    const wantWar = Math.min(c.annihil ? 24 : 16, Math.round((c.LV.fleet + g.turn / c.LV.per) * c.ST.fleet + press / 12));
+    // più è ricca, più grande è la flotta che mantiene
+    const wealth = Math.max(0, Math.min(pl.res.cr, pl.res.met) - 200) / 150;
+    const wantWar = Math.min(c.annihil ? 36 : 16, Math.round((c.LV.fleet + g.turn / c.LV.per) * c.ST.fleet + press / 12 + wealth));
     const warType = () => {
       const best = Math.max(...ports.map(x => x.st.port)), n = war();
       const list = best >= 3 ? (n % 4 === 0 ? ['battleship'] : n % 4 === 1 ? (c.enemyCols.length ? ['monitor', 'bomber'] : []) : []).concat('destroyer', 'frigate') : best >= 2 ? (n % 3 === 2 && c.enemyCols.length ? ['bomber', 'frigate'] : ['frigate']) : [];
       return list.concat('cruiser');
     };
+    // truppe da sbarco quando si prepara la guerra
+    const wantTroops = g.turn < c.aggro - 3 ? 0 : Math.min(c.annihil ? 16 : 9, Math.round((c.hard ? 4 : 3) * c.ST.fleet + g.turn / 14 + wealth / 3));
+    const troopCount = () => count(x => x.gatk);
+    const buyTroop = () => { for (const sid of ['titan', 'mech', 'tanks', 'marines']) { const x = tryShip(sid); if (x === null) return true; if (x && !reserve.cr) reserve = x; } return false; };
     const buyWar = () => { for (const sid of warType()) { const x = tryShip(sid); if (x === null) return true; if (x && !reserve.cr) reserve = x; } return false; };
     if (count((x, t) => t === 'scout') < (g.turn < 25 ? 2 : 1)) tryShip('scout');
-    for (let guard = 0; guard < 8; guard++) {
-      if (war() < Math.min(2, wantWar) || press > 14 && war() < wantWar + 2) { if (buyWar()) continue; }
+    for (let guard = 0; guard < 14; guard++) {
+      if (war() < Math.max(Math.min(2, wantWar), Math.floor(wantWar * (g.turn < c.aggro - 3 ? 0.4 : 0.65))) || press > 14 && war() < wantWar + 2) { if (buyWar()) continue; }
       if (wantCol()) { const x = tryShip('colony'); if (x === null) continue; if (x) { reserve = x; break; } }
+      if (war() >= 2 && troopCount() < wantTroops && buyTroop()) continue;
       if (war() < wantWar && buyWar()) continue;
       break;
     }

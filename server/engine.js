@@ -123,12 +123,15 @@ function aiWants(g, ai, o) {
   const myMil = military(g, ai) + 1, hisMil = military(g, o.from);
   const myScore = score(g, ai) + 1, hisScore = score(g, o.from);
   const r = Math.random();
+  const smart = df !== 'easy', memo = g.players[ai].dipMemo = g.players[ai].dipMemo || {}, m = memo[o.from] = memo[o.from] || {};
   if (o.kind === 'trade') {
     const pay = resVal(o.get), gain = resVal(o.give);
     if (!R.canAfford(g.players[ai].res, o.get)) return [false, 'Non ha abbastanza risorse.'];
     if (!pay) return [true];
     if (!gain) {
+      if (smart && g.turn < (m.tribute || 0)) return [false, 'Ha già pagato un tributo di recente.'];
       const ok = hisMil > myMil * (st === 'conquer' ? 2.2 : 1.5) && pay <= 40 + g.turn;
+      if (ok) m.tribute = g.turn + 10;
       return [ok, 'Non si lascia intimidire.'];
     }
     let th = st === 'trade' ? 0.95 : st === 'conquer' ? 1.3 : 1.12;
@@ -138,6 +141,23 @@ function aiWants(g, ai, o) {
   }
   const bonus = { trade: 0.3, science: 0.2, expand: 0.1, balanced: 0, conquer: -0.35 }[st] || 0;
   const dfb = df === 'easy' ? 0.25 : df === 'hard' ? -0.15 : 0;
+  if (smart) {
+    // normale e difficile: niente insistenza, niente pace con chi sta per vincere o con chi stanno battendo
+    if (g.turn < (m.no || 0)) return [false, 'Ha già risposto di no: non cambierà idea per qualche turno.'];
+    const no = why => { m.no = g.turn + 5; return [false, why]; };
+    const annihil = g.opts && g.opts.victory === 'annihil';
+    if (!annihil && hisScore > D.WIN_SCORE * 0.6 && hisScore >= myScore) return no('Sei troppo vicino alla vittoria: preferisce fermarti.');
+    if (Object.values(g.hexes).some(h => h.obj && h.obj.col && h.obj.owner === o.from && h.obj.col.inv && h.obj.col.inv.s === ai)) return no('Le sue truppe stanno già combattendo su una tua colonia.');
+    if (o.kind === 'truce' && g.turn < (m.truce || 0)) return no('Vi siete appena accordati: un\'altra tregua così presto non le interessa.');
+    if (o.kind === 'truce' && df === 'hard' && g.turn > 8 && myMil > hisMil * 1.3) return no('Si sente più forte: non ha motivo di fermarsi.');
+    if (o.kind === 'alliance' && closesGame(g, ai, o.from)) return no('L\'alleanza chiuderebbe la partita: vuole vincere da sola.');
+    const [ok, why] = aiMood();
+    if (!ok) return no(why);
+    if (o.kind === 'truce') m.truce = g.turn + D.TRUCE_TURNS + 8;
+    return [true];
+  }
+  return aiMood();
+  function aiMood() {
   if (o.kind === 'truce') {
     const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
     return [r < p, 'Per ora preferisce tenersi le mani libere.'];
@@ -146,6 +166,13 @@ function aiWants(g, ai, o) {
   if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
   const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
   return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
+  }
+}
+// annientamento: con questa alleanza sarebbero tutti alleati e la partita finirebbe
+function closesGame(g, a, b) {
+  if (!g.opts || g.opts.victory !== 'annihil') return false;
+  const alive = g.players.map((p, i) => i).filter(i => g.players[i].alive);
+  return alive.every(x => alive.every(y => allied(g, x, y) || pairKey(x, y) === pairKey(a, b)));
 }
 function aiAnswer(g, o) {
   const [ok, why] = aiWants(g, o.to, o);
@@ -165,7 +192,7 @@ function aiDiplomacy(g, s) {
   // tregua lunga: propone un'alleanza
   for (const t of others) {
     const r = (g.dip || {})[pairKey(s, t)];
-    if (r && r.st === 'truce' && g.turn - r.since >= 4 && st !== 'conquer' && Math.random() < (st === 'trade' ? 0.5 : 0.2)) return propose(t, 'alliance');
+    if (r && r.st === 'truce' && g.turn - r.since >= 4 && st !== 'conquer' && (seat.diff === 'easy' || !closesGame(g, s, t)) && Math.random() < (st === 'trade' ? 0.5 : 0.2)) return propose(t, 'alliance');
   }
   // scambio: offre ciò che abbonda per ciò che manca
   if (st === 'trade' || Math.random() < 0.25) {
@@ -179,7 +206,7 @@ function aiDiplomacy(g, s) {
     }
   }
   // una tregua con chi non ha accordi, ogni tanto
-  if (st !== 'conquer' && Math.random() < 0.12) {
+  if (st !== 'conquer' && Math.random() < (seat.diff === 'hard' ? 0.05 : 0.12)) {
     const t = others.filter(i => relOf(g, s, i) === 'neutral')[0];
     if (t !== undefined) return propose(t, 'truce');
   }
@@ -490,6 +517,7 @@ function visibleSet(g, s) {
   const facOf = o => (o === s ? fac : R.faction(g.players[o]));
   for (const u of g.units) if (sees(u.s)) addR(u, D.SHIPS[u.type].vis + D.mod(facOf(u.s), 'vision') + modFx(u, 'vis'));
   for (const h of Object.values(g.hexes)) {
+    if (h.obj && h.obj.col && h.obj.col.inv && h.obj.col.inv.s === s) addR(h, 1);
     if (h.obj && sees(h.obj.owner) && h.obj.col) addR(h, R.colonyStats(h.obj, facOf(h.obj.owner)).vis);
   }
   return vis;
@@ -512,7 +540,9 @@ function playerTotals(g, s) {
     if (!h.obj || h.obj.owner !== s) continue;
     const st = R.colonyStats(h.obj, fac);
     tot.colonies.push(h);
-    for (const k in tot.net) tot.net[k] += st.net[k];
+    // le zone occupate dalle truppe nemiche non producono
+    const free = h.obj.col && h.obj.col.inv ? 1 - h.obj.col.inv.ctl / 100 : 1;
+    for (const k in tot.net) tot.net[k] += st.net[k] > 0 ? Math.round(st.net[k] * free) : st.net[k];
     tot.store += st.store; tot.hand += st.hand; tot.cp += st.cp; tot.factories += st.factories; tot.buildings += st.buildings;
   }
   // eventi galattici sulle entrate
@@ -803,10 +833,13 @@ function beginTurn(g, s) {
     } else report(g, s, `${unitName(u)}: +${y.met} metalli${y.rare ? ', +' + y.rare + ' terre rare' : ''} da ${h.obj.name} (riserva ${h.obj.res.met} metalli). Continua a estrarre.`);
   }
   followAllRoutes(g, s);
-  // le colonie si riparano
+  groundBattles(g, s);
+  // le colonie si riparano (non mentre si combatte sul pianeta)
   for (const h of tot.colonies) {
+    if (!h.obj.col || h.obj.col.inv) continue;
     const st = R.colonyStats(h.obj, fac);
     h.obj.col.hp = Math.min(st.maxhp, h.obj.col.hp + 3);
+    for (const u of h.obj.col.troops || []) { u.acted = false; u.hp = Math.min(u.max, u.hp + 2); }
   }
   updateVision(g, s);
 }
@@ -859,7 +892,7 @@ function checkVictory(g, roundEnd) {
     if (!pl.alive) return;
     const hasCol = Object.values(g.hexes).some(h => h.obj && h.obj.owner === s);
     const hasColShip = g.units.some(u => u.s === s && D.SHIPS[u.type] && D.SHIPS[u.type].colonizer);
-    if (!hasCol && !hasColShip) { pl.alive = false; log(g, `${g.seats[s].name} è stata eliminata dalla corsa.`, s); }
+    if (!hasCol && !hasColShip) { pl.alive = false; log(g, `${g.seats[s].name} è stata eliminata dalla corsa.`, s); for (const h of Object.values(g.hexes)) if (h.obj && h.obj.col && h.obj.col.inv && h.obj.col.inv.s === s) delete h.obj.col.inv; }
   });
   const alive = g.players.map((p, s) => s).filter(s => g.players[s].alive);
   const scores = g.players.map((p, s) => score(g, s));
@@ -1027,6 +1060,15 @@ function defenseOf(g, h, tg) {
   if (p.col.wall >= g.turn) bon.push({ n: 'Grande Muraglia stellare', v: 5 });
   return { base: 1, bon };
 }
+// difese di superficie che partecipano alle battaglie navali nell'orbita di una propria colonia:
+// atk = bonus ai tiri del difensore, ret = danni a chi attacca le sue navi. Calano con l'integrità.
+function planetGuns(g, h, s) {
+  const p = h && h.obj;
+  if (s < 0 || !p || !p.col || p.owner !== s) return null;
+  const st = R.colonyStats(p, R.faction(g.players[s])), k = Math.max(0, p.col.hp) / st.maxhp;
+  const atk = Math.min(6, Math.round((st.def / 3 + st.ret / 2) * k)), ret = Math.min(10, Math.round((st.def / 3 + st.ret) * k));
+  return atk || ret ? { atk, ret, ion: st.ion, name: p.name } : null;
+}
 // navi armate di un giocatore in orbita su un esagono (non consumano azioni)
 function orbitFleet(g, h, s, exclude) {
   const us = g.units.filter(u => u.s === s && u.q === h.q && u.r === h.r && u.atk > 0 && !(exclude && exclude.has(u)) && !(D.SHIPS[u.type] && D.SHIPS[u.type].gatk && !D.SHIPS[u.type].sup));
@@ -1038,6 +1080,11 @@ function combatRoll(g, a, h, tg, support) {
   const base = a.atk - bon.reduce((t, x) => t + x.v, 0);
   if (support && support.length) bon.push({ n: `Supporto di squadra (${support.length} ${support.length === 1 ? 'nave' : 'navi'})`, v: D.SQUAD_BONUS * support.length });
   const df = defenseOf(g, h, tg);
+  // battaglia tra navi nell'orbita di una colonia di chi attacca: spara anche il pianeta
+  if (tg.kind === 'unit' && a.s >= 0) {
+    const pg = planetGuns(g, h, a.s) || planetGuns(g, g.hexes[key(a.q, a.r)], a.s);
+    if (pg && pg.atk) bon.push({ n: `Difese di ${pg.name}`, v: pg.atk });
+  }
   const victim = tg.kind === 'unit' ? tg.u.s : tg.kind === 'colony' ? h.obj.owner : -1;
   if (a.s === -1 && victim >= 0) {
     const ad = D.doctrineFx(g.players[victim]).alienDmg;
@@ -1072,6 +1119,10 @@ function damageTarget(g, s, h, tg, dmg, attacker) {
   const vo = tg.kind === 'unit' ? tg.u.s : tg.kind === 'colony' && h.obj ? h.obj.owner : null;
   if (s >= 0 && vo !== null && vo !== undefined && vo >= 0 && vo !== s) { const vp = g.players[vo]; vp.hitBy = vp.hitBy || {}; vp.hitBy[s] = g.turn; }
   if (tg.kind === 'unit') {
+    // le difese del pianeta rispondono al fuoco insieme alla nave attaccata, anche se la nave viene distrutta
+    const pg = attacker && !(attacker.s >= 0 && modFx(attacker, 'emp')) ? planetGuns(g, h, tg.u.s) : null;
+    const pret = pg ? pg.ret : 0;
+    if (pret && pg.ion && attacker.s >= 0) attacker.mp = 0;
     tg.u.hp -= dmg;
     if (tg.u.hp <= 0) {
       killUnit(g, tg.u);
@@ -1084,9 +1135,9 @@ function damageTarget(g, s, h, tg, dmg, attacker) {
       }
       log(g, `${nameOf(g, s)} distrugge ${unitName(tg.u)}${tg.u.s >= 0 ? ' di ' + nameOf(g, tg.u.s) : ''}.`, s);
       if (tg.u.s >= 0 && h.obj === null && Math.random() < 0.5) { h.obj = { kind: 'wreck', name: 'Relitto ' + unitName(tg.u), age: 0 }; if (s >= 0) addLoot(g, s, 'note', 'Il nemico ha lasciato un relitto: recuperalo con un esploratore.'); }
-      return 0;
+      return pret;
     }
-    return tg.u.atk > 0 ? Math.max(1, Math.floor(tg.u.atk / 2) + rnd(2)) : 0;
+    return (tg.u.atk > 0 ? Math.max(1, Math.floor(tg.u.atk / 2) + rnd(2)) : 0) + pret;
   }
   if (tg.kind === 'nest') {
     h.obj.hp -= dmg;
@@ -1120,16 +1171,17 @@ function damageTarget(g, s, h, tg, dmg, attacker) {
     let ret = Math.floor(st.def / 2) + st.ret + Math.min(6, Math.ceil(os.atk / 3));
     if (attacker && attacker.s >= 0 && modFx(attacker, 'emp')) ret = 0;
     else if (ret > 0 && st.ion && attacker && attacker.s >= 0 && g.units.includes(attacker) && !(g._grp && g._grp.has(attacker))) attacker.mp = 0;
+    // le navi di un giocatore spengono le difese ma non conquistano: per quello servono le truppe
+    if (s >= 0) {
+      if (p.col.hp < 1) { p.col.hp = 1; report(g, owner, `Le difese di ${p.name} sono annientate: il pianeta è esposto a uno sbarco.`); }
+      return ret;
+    }
     if (p.col.hp <= 0 && (p.col.mods || []).includes('chrono')) { p.col.hp = 1; report(g, owner, `Lo Scudo temporale ha salvato la colonia su ${p.name}.`); return ret; }
     if (p.col.hp <= 0) {
-      if (s >= 0 && attacker && D.SHIPS[attacker.type] && D.SHIPS[attacker.type].conquer) {
-        captureColony(g, s, h, 5);
-      } else {
-        log(g, `La colonia di ${nameOf(g, owner)} su ${p.name} è stata rasa al suolo da ${nameOf(g, s).toLowerCase()}.`, owner);
-        report(g, owner, `La colonia su ${p.name} è stata distrutta.`);
-        p.owner = null; p.col = null;
-        for (const t of p.tiles) { t.b = null; delete t.c; }
-      }
+      log(g, `La colonia di ${nameOf(g, owner)} su ${p.name} è stata rasa al suolo da ${nameOf(g, s).toLowerCase()}.`, owner);
+      report(g, owner, `La colonia su ${p.name} è stata distrutta.`);
+      p.owner = null; p.col = null;
+      for (const t of p.tiles) { t.b = null; delete t.c; }
       return 0;
     }
     return ret;
@@ -1150,71 +1202,294 @@ function captureColony(g, s, h, hp) {
   addLoot(g, s, 'note', `Colonia su ${p.name} conquistata!`);
 }
 
-// ---------- invasione di terra ----------
-function garrisonOf(g, h) {
+// ---------- guerra di terra ----------
+const isTroop = u => !!(D.SHIPS[u.type] && D.SHIPS[u.type].gatk);
+const garrisonCap = st => D.GARRISON_SLOTS + (st.blv.barracks || 0);
+// dominio dell'orbita: nessuna nave nemica nel settore e almeno una nave da guerra propria sul posto
+function orbitControl(g, s, h) {
+  const here = g.units.filter(x => x.q === h.q && x.r === h.r);
+  return !here.some(x => foe(g, s, x.s)) && here.some(x => x.s === s && x.atk > 0 && D.SHIPS[x.type] && D.SHIPS[x.type].conquer);
+}
+// guarnigione di una colonia o dei nativi: militia cala con il controllo nemico, fixed no
+function garrisonOf(g, h, breach) {
   const p = h.obj;
-  if (p.natives) return { base: Math.round(p.natives.hp / 2) + 2, parts: [{ n: p.natives.n, v: Math.round(p.natives.hp / 2) + 2 }] };
+  if (p.natives) { const v = Math.round(p.natives.hp / 2) + 2; return { base: v, militia: 0, fixed: v, parts: [{ n: p.natives.n, v }] }; }
   const st = R.colonyStats(p, R.faction(g.players[p.owner]));
-  const parts = [{ n: 'Guarnigione del modulo di comando', v: D.GARRISON_BASE }];
-  if (st.gdef) parts.push({ n: 'Caserme e bunker', v: st.gdef });
-  if (st.def >= 4) parts.push({ n: `Difese della colonia (${st.def})`, v: Math.floor(st.def / 4) });
-  const os = orbitFleet(g, h, p.owner);
-  if (os.n) parts.push({ n: `Flotta in orbita (${os.n})`, v: Math.min(6, Math.ceil(os.atk / 4)) });
-  if (p.col.wall >= g.turn) parts.push({ n: 'Grande Muraglia stellare', v: 6 });
-  const raw = parts.reduce((t, x) => t + x.v, 0);
+  const inv = p.col.inv, ctl = inv ? inv.ctl : 0;
+  const cap = g.players[p.owner].capital === key(h.q, h.r);
   const morale = 0.5 + 0.5 * Math.max(0, p.col.hp) / st.maxhp;
-  const base = Math.max(1, Math.round(raw * morale));
-  if (morale < 1) parts.push({ n: `Integrità della colonia ${Math.round(morale * 100)}%`, v: base - raw });
-  return { base, parts };
+  const militia = Math.max(1, Math.round((D.GARRISON_BASE + Math.floor(st.buildings / D.GARRISON_BLD) + (cap ? D.GARRISON_CAPITAL : 0)) * morale));
+  const mNow = Math.max(1, Math.round(militia * (1 - ctl / 200)));
+  const parts = [{ n: cap ? 'Milizia della capitale' : 'Milizia dei coloni', v: mNow }];
+  if (st.gdef) {
+    parts.push({ n: 'Caserme e bunker', v: st.gdef });
+    if (breach) parts.push({ n: 'Breccia dei genieri', v: -Math.min(st.gdef, breach) });
+  }
+  if (st.def >= 4) parts.push({ n: `Difese della colonia (${st.def})`, v: Math.max(1, Math.round(st.def / 4 * morale)) });
+  if (p.col.wall >= g.turn) parts.push({ n: 'Grande Muraglia stellare', v: 6 });
+  const troops = p.col.troops || [];
+  if (troops.length) parts.push(...R.troopParts(troops, p.ptype, true));
+  const base = Math.max(1, R.sumParts(parts));
+  return { base, militia, fixed: Math.max(0, base - mNow), parts };
+}
+const breachOf = troops => troops.reduce((t, x) => t + (D.SHIPS[x.type].breach || 0), 0);
+const orbitUnits = (g, s, h) => g.units.filter(u => u.s === s && u.q === h.q && u.r === h.r && u.atk > 0 && !isTroop(u));
+const troopInfo = list => list.map(x => ({ type: x.type, name: unitName(x), hp: x.hp, max: x.max }));
+// perché non si può sbarcare qui? null = si può
+function landingError(g, s, h) {
+  const p = h.obj;
+  if (!p || !(p.kind === 'planet' || p.kind === 'moon')) return 'Le truppe possono sbarcare solo su un pianeta o un satellite.';
+  if (p.natives) return null;
+  if (!p.col || !foe(g, s, p.owner)) return 'Qui non c\'è niente da invadere: serve una colonia nemica o un pianeta con nativi.';
+  if (!orbitControl(g, s, h)) return 'Serve il dominio dell\'orbita: elimina le navi nemiche e porta almeno una nave da guerra sopra il pianeta.';
+  const inv = p.col.inv;
+  if (inv && inv.s !== s) return `Sul pianeta stanno già combattendo le truppe di ${nameOf(g, inv.s)}.`;
+  const st = R.colonyStats(p, R.faction(g.players[p.owner]));
+  if (!inv && p.col.hp > st.maxhp * D.LAND_HP) return `Le difese del pianeta sono ancora attive: bombardale finché l'integrità scende a ${Math.floor(st.maxhp * D.LAND_HP)} o meno (ora ${p.col.hp}).`;
+  return null;
+}
+// previsione di un'invasione con dadi medi (non cambia la partita)
+function invasionForecast(g, s, h, troops, stance) {
+  const p = h.obj;
+  const why = landingError(g, s, h);
+  if (!p || !(p.natives || p.col)) return { ok: false, why, win: false };
+  const inv = p.col && p.col.inv && p.col.inv.s === s ? p.col.inv : null;
+  const all = (inv ? inv.troops : []).concat(troops);
+  const gar = garrisonOf(g, h, breachOf(all)), orbit = R.orbitSupport(orbitUnits(g, s, h));
+  const force = R.sumParts(R.troopParts(all, p.ptype)) + orbit;
+  if (p.natives) return { ok: !why, why, force, gar: gar.base, turns: 1, win: force > gar.base };
+  const f = R.groundForecast(all, p.ptype, orbit, gar, { ctl: inv ? inv.ctl : 0, stance: stance || (inv && inv.stance), chrono: (p.col.mods || []).includes('chrono') });
+  return { ok: !why, why, force, gar: gar.base, turns: f.turns, win: f.win };
 }
 function doInvade(g, s, u) {
   const h = g.hexes[key(u.q, u.r)];
-  const p = h.obj;
-  if (!p || !(p.kind === 'planet' || p.kind === 'moon')) return 'Le truppe possono sbarcare solo su un pianeta o un satellite.';
-  const enemyCol = p.col && foe(g, s, p.owner);
-  if (!enemyCol && !p.natives) return 'Qui non c\'è niente da invadere: serve una colonia nemica o un pianeta con nativi.';
-  if (g.units.some(x => x.q === h.q && x.r === h.r && foe(g, s, x.s) && x.atk > 0)) return 'Prima libera l\'orbita: ci sono navi nemiche armate.';
-  const troops = g.units.filter(x => x.s === s && x.q === h.q && x.r === h.r && D.SHIPS[x.type] && D.SHIPS[x.type].gatk && !x.acted);
+  const why = landingError(g, s, h);
+  if (why) return why;
+  const troops = g.units.filter(x => x.s === s && x.q === h.q && x.r === h.r && isTroop(x) && !x.acted);
   if (!troops.length) return 'Nessuna truppa pronta a sbarcare in quest\'orbita.';
+  if (h.obj.natives) return withAct(g, () => fightNatives(g, s, h, troops));
+  const p = h.obj, reinforce = !!p.col.inv;
+  for (const x of troops) { killUnit(g, x); delete x.sq; delete x.dest; delete x.mining; }
+  if (!reinforce) p.col.inv = { s, ctl: 0, troops: [], stance: 'advance', since: g.turn };
+  p.col.inv.troops.push(...troops);
+  const vp = g.players[p.owner]; vp.hitBy = vp.hitBy || {}; vp.hitBy[s] = g.turn;
+  log(g, `${nameOf(g, s)} ${reinforce ? 'invia rinforzi' : 'sbarca'} su ${p.name}: ${troops.length} unità di terra.`, s);
+  // i rinforzi si uniscono alla battaglia dal prossimo round: un solo round per turno
+  if (p.col.inv.fought !== g.turn) groundRound(g, h);
+  return null;
+}
+// i nativi si affrontano in un solo scontro
+function fightNatives(g, s, h, troops) {
+  const p = h.obj, nn = p.natives.n;
+  const parts = R.troopParts(troops, p.ptype);
+  const sup = R.orbitSupport(orbitUnits(g, s, h));
+  if (sup) parts.push({ n: 'Appoggio dall\'orbita', v: sup });
+  const gar = garrisonOf(g, h), aRoll = d6(), dRoll = d6();
+  const A = R.sumParts(parts), aTot = A + aRoll, dTot = gar.base + dRoll, win = aTot > dTot;
+  const ev = lootEvent(g, s, `Sbarco su ${p.name}`, `${troops.length} unità di terra`);
+  const inv = { parts, gar: gar.parts, aRoll, dRoll, aTot, dTot, win, troops: troopInfo(troops) };
+  const loss = win ? Math.max(1, Math.round(dTot * 0.25)) : Math.max(2, dTot - aTot + 3);
+  for (const x of troops) { x.acted = true; x.mp = 0; }
+  const lost = R.applyLoss(troops, loss);
+  for (const x of lost) killUnit(g, x);
+  const lossTxt = `Le truppe subiscono ${loss} danni${lost.length ? '; perse: ' + lost.map(unitName).join(', ') : ''}.`;
+  if (win) {
+    p.natives = null;
+    promote(troops);
+    g.players[s].stats.kills++; g.players[s].res.sci += 8; addLoot(g, s, 'sci', 8); addLoot(g, s, 'pts', 2);
+    if (ev) ev.notes.unshift(`I ${nn} sono stati sconfitti: ${p.name} ora si può colonizzare. ${lossTxt}`);
+  } else {
+    p.natives.hp = Math.max(1, p.natives.hp - Math.ceil(A / 3));
+    if (ev) ev.notes.unshift(`Lo sbarco è respinto (${aTot} contro ${dTot}). ${lossTxt} I nativi sono indeboliti.`);
+  }
+  log(g, `${nameOf(g, s)}: sbarco ${win ? 'riuscito' : 'respinto'} su ${p.name} (${aTot} contro ${dTot}).`, s);
+  if (ev) ev.inv = inv;
+  return null;
+}
+// un bombardamento atomico dimezza le truppe a terra, di chiunque siano
+function bombTroops(p) { for (const x of (p.col.troops || []).concat(p.col.inv ? p.col.inv.troops : [])) x.hp = Math.max(1, Math.floor(x.hp / 2)); }
+// esperienza: +1 forza a ogni vittoria, fino a 3
+function promote(troops) { for (const x of troops) if (x.hp > 0) x.vet = Math.min(D.VET_MAX, (x.vet || 0) + 1); }
+// le truppe tornano in orbita
+function reembark(g, h, list) {
+  for (const x of list) { x.q = h.q; x.r = h.r; x.mp = 0; x.acted = true; x.attacked = true; g.units.push(x); }
+}
+// un round di battaglia: allo sbarco e poi all'inizio di ogni turno dell'invasore
+function groundRound(g, h) {
+  const p = h.obj, inv = p.col.inv, s = inv.s, owner = p.owner;
   return withAct(g, () => {
-    const parts = troops.map(x => ({ n: unitName(x), v: D.SHIPS[x.type].gatk }));
-    const supTot = troops.reduce((t, x) => t + (D.SHIPS[x.type].sup || 0) * Math.min(3, troops.length - 1), 0);
-    if (supTot) parts.push({ n: 'Supporto dei mech', v: supTot });
-    const os = orbitFleet(g, h, s, new Set(troops));
-    if (os.n) parts.push({ n: `Appoggio dall'orbita (${os.n} ${os.n === 1 ? 'nave' : 'navi'})`, v: Math.min(D.ORBIT_SUP_CAP, Math.ceil(os.atk / 3) + os.orbit) });
-    const gar = garrisonOf(g, h);
+    inv.fought = g.turn;
+    const orbit = orbitControl(g, s, h);
+    const parts = R.troopParts(inv.troops, p.ptype);
+    const sup = R.orbitSupport(orbitUnits(g, s, h));
+    if (sup) parts.push({ n: 'Appoggio dall\'orbita', v: sup });
+    if (!orbit) parts.push({ n: 'Rifornimenti tagliati: orbita persa', v: -Math.round(R.sumParts(parts) * (1 - D.SUPPLY_CUT)) });
+    const gar = garrisonOf(g, h, breachOf(inv.troops));
     const aRoll = d6(), dRoll = d6();
-    const A = parts.reduce((t, x) => t + x.v, 0), aTot = A + aRoll, dTot = gar.base + dRoll;
-    const ev = lootEvent(g, s, enemyCol ? `Invasione di ${p.name}` : `Sbarco su ${p.name}`, `${troops.length} ${troops.length === 1 ? 'unità' : 'unità'} di terra`);
-    const owner = p.owner;
-    const inv = { parts, gar: gar.parts, aRoll, dRoll, aTot, dTot, win: aTot > dTot, troops: troops.map(x => ({ type: x.type, name: unitName(x) })) };
-    if (inv.win) {
-      for (const x of troops) killUnit(g, x);
-      if (enemyCol) {
-        const st = R.colonyStats(p, R.faction(g.players[s]));
-        captureColony(g, s, h, Math.min(st.maxhp, 5 + Math.round(A / 2)));
-        report(g, owner, `Le truppe di ${nameOf(g, s)} hanno invaso ${p.name}.`);
-        if (ev) ev.notes.unshift(`Le truppe sbarcano e prendono ${p.name}: la colonia è tua, con tutti i suoi edifici. Le truppe restano come guarnigione.`);
-      } else {
-        const nn = p.natives.n;
-        p.natives = null;
-        g.players[s].stats.kills++; g.players[s].res.sci += 8; addLoot(g, s, 'sci', 8); addLoot(g, s, 'pts', 2);
-        if (ev) ev.notes.unshift(`I ${nn} sono stati sconfitti: ${p.name} ora si può colonizzare.`);
-      }
-      log(g, `${nameOf(g, s)}: invasione riuscita su ${p.name} (${aTot} contro ${dTot}).`, s);
-    } else {
-      const loss = Math.max(2, dTot - aTot + 3);
-      const each = Math.ceil(loss / troops.length);
-      const lost = [];
-      for (const x of troops) { x.hp -= each; x.acted = true; x.mp = 0; if (x.hp <= 0) { lost.push(unitName(x)); killUnit(g, x); } }
-      if (enemyCol) { p.col.hp = Math.max(1, p.col.hp - Math.ceil(A / 2)); report(g, owner, `Hai respinto un'invasione di ${nameOf(g, s)} su ${p.name}.`); }
-      else p.natives.hp = Math.max(1, p.natives.hp - Math.ceil(A / 3));
-      if (ev) ev.notes.unshift(`L'invasione è respinta (${aTot} contro ${dTot}). Ogni unità sbarcata subisce ${each} danni${lost.length ? '; perse: ' + lost.join(', ') : ''}. ${enemyCol ? `La colonia perde ${Math.ceil(A / 2)} punti di integrità.` : 'I nativi sono indeboliti.'}`);
-      log(g, `${nameOf(g, s)}: invasione respinta su ${p.name} (${aTot} contro ${dTot}).`, s);
+    const aTot = R.sumParts(parts) + aRoll, dTot = gar.base + dRoll, before = inv.ctl;
+    const step = R.groundStep(aTot, dTot, inv.stance, (p.col.mods || []).includes('chrono'));
+    if (!orbit) step.aLoss += inv.troops.length;
+    inv.ctl = Math.max(0, Math.min(100, inv.ctl + step.delta));
+    const troopsB = troopInfo(inv.troops);
+    const def = p.col.troops || [];
+    const lostA = R.applyLoss(inv.troops, step.aLoss), lostD = R.applyLoss(def, step.dLoss);
+    inv.troops = inv.troops.filter(x => x.hp > 0);
+    p.col.troops = def.filter(x => x.hp > 0);
+    p.col.hp = Math.max(1, p.col.hp - Math.ceil(aTot / 6));
+    const wiped = !inv.troops.length;
+    const win = !wiped && inv.ctl >= 100 && orbit;
+    if (lostD.length) g.players[s].stats.kills += lostD.length;
+    if (lostA.length) g.players[owner].stats.kills += lostA.length;
+    const names = l => l.map(unitName).join(', ');
+    const notes = [`Controllo del pianeta: ${before}% → ${inv.ctl}%.`,
+      `Invasori: ${step.aLoss} danni${lostA.length ? ', perse: ' + names(lostA) : ''}. ${def.length ? `Presidio: ${step.dLoss} danni${lostD.length ? ', perse: ' + names(lostD) : ''}.` : 'Nessuna truppa di presidio: combatte solo la milizia.'}`];
+    if (!orbit) notes.push('Gli invasori hanno perso il dominio dell\'orbita: combattono al 70% della forza, subiscono logoramento e non possono completare la conquista.');
+    if (win) notes.unshift(`${p.name} è conquistata con tutti i suoi edifici. Le truppe sopravvissute restano come presidio.`);
+    else if (wiped) notes.unshift('L\'invasione è respinta: tutte le truppe sbarcate sono perdute.');
+    const info = { parts, gar: gar.parts, aRoll, dRoll, aTot, dTot, troops: troopsB, garTroops: troopInfo(def), ctl0: before, ctl: inv.ctl, stance: inv.stance, end: win ? 'win' : wiped ? 'lost' : null, s, owner };
+    const mk = (seat, role) => pushEvent(g, seat, { type: 'loot', title: `Battaglia su ${p.name}`, src: `${nameOf(g, s)} contro ${nameOf(g, owner)}`, notes: notes.slice(), inv: { ...info, role, win: role === 'att' ? win || (!wiped && inv.ctl > before) : wiped || (!win && inv.ctl <= before) } });
+    mk(owner, 'def');
+    mk(s, 'att');
+    if (!win) report(g, owner, wiped ? `Hai respinto l'invasione di ${nameOf(g, s)} su ${p.name}.` : `Battaglia su ${p.name}: ${nameOf(g, s)} controlla il ${inv.ctl}% del pianeta.`);
+    report(g, s, win ? `${p.name} è tua!` : wiped ? `Le tue truppe su ${p.name} sono state annientate.` : `Battaglia su ${p.name}: controlli il ${inv.ctl}% del pianeta.`);
+    log(g, win ? `Le truppe di ${nameOf(g, s)} prendono il controllo totale di ${p.name}.` : wiped ? `L'invasione di ${nameOf(g, s)} su ${p.name} è respinta.` : `Battaglia su ${p.name}: ${nameOf(g, s)} controlla il ${inv.ctl}%.`, s);
+    if (win) {
+      promote(inv.troops);
+      captureColony(g, s, h, Math.max(5, p.col.hp));
+      const st = R.colonyStats(p, R.faction(g.players[s]));
+      p.col.hp = Math.min(st.maxhp, p.col.hp);
+      p.col.troops = inv.troops;
+      delete p.col.inv;
+      updateVision(g, s);
+    } else if (wiped) {
+      promote(p.col.troops);
+      delete p.col.inv;
     }
-    if (ev) ev.inv = inv;
-    return null;
   });
+}
+// battaglie in corso di un giocatore, all'inizio del suo turno
+function groundBattles(g, s) {
+  for (const h of Object.values(g.hexes)) {
+    const inv = h.obj && h.obj.col && h.obj.col.inv;
+    if (!inv || inv.s !== s) continue;
+    if (!foe(g, s, h.obj.owner)) { // pace firmata nel frattempo: le truppe si ritirano
+      reembark(g, h, inv.troops); delete h.obj.col.inv;
+      report(g, s, `Le tue truppe lasciano ${h.obj.name}: non sei più in guerra con ${nameOf(g, h.obj.owner)}.`);
+      report(g, h.obj.owner, `Le truppe di ${nameOf(g, s)} lasciano ${h.obj.name}.`);
+    } else if (inv.fought !== g.turn) groundRound(g, h);
+  }
+}
+// ordini alle truppe a terra
+function groundAct(g, s, a) {
+  const pl = g.players[s];
+  if (a.type === 'garrison') {
+    const u = myUnit(g, s, a.unit);
+    if (!u || !isTroop(u)) return 'Serve un\'unità di terra.';
+    const h = g.hexes[key(u.q, u.r)], p = h.obj;
+    if (!p || p.owner !== s || !p.col) return 'Le truppe si schierano solo su una tua colonia.';
+    if (u.acted) return 'Questa unità ha già agito in questo turno.';
+    const cap = garrisonCap(R.colonyStats(p, R.faction(pl)));
+    p.col.troops = p.col.troops || [];
+    if (p.col.troops.length >= cap) return `Il presidio di ${p.name} è al completo (${cap}): costruisci o potenzia una caserma.`;
+    killUnit(g, u); delete u.sq; delete u.dest;
+    p.col.troops.push(u);
+    log(g, `${nameOf(g, s)} schiera ${unitName(u)} su ${p.name}.`, s);
+    return null;
+  }
+  const h = g.hexes[a.hex], p = h && h.obj;
+  if (!p || !p.col) return 'Colonia non trovata.';
+  if (a.type === 'embark' || a.type === 'levy') {
+    if (p.owner !== s) return 'Non è una tua colonia.';
+    p.col.troops = p.col.troops || [];
+    if (a.type === 'embark') {
+      const u = p.col.troops[a.i];
+      if (!u) return 'Unità non trovata.';
+      if (p.col.inv || g.units.some(x => x.q === h.q && x.r === h.r && foe(g, s, x.s))) return 'Il pianeta è sotto attacco: le truppe non possono imbarcarsi.';
+      p.col.troops.splice(a.i, 1);
+      reembark(g, h, [u]);
+      return null;
+    }
+    const st = R.colonyStats(p, R.faction(pl));
+    if (!st.blv.barracks) return 'Serve una caserma attiva su questo pianeta.';
+    if (p.col.levy === g.turn) return 'La leva di questo turno è già stata fatta.';
+    if (p.col.troops.length >= garrisonCap(st)) return 'Il presidio è al completo: potenzia la caserma.';
+    if (!R.canAfford(pl.res, D.LEVY_COST)) return 'Risorse insufficienti per la leva.';
+    for (const k in D.LEVY_COST) pl.res[k] -= D.LEVY_COST[k];
+    const u = addUnit(g, 'marines', s, h.q, h.r);
+    killUnit(g, u);
+    p.col.troops.push(u);
+    p.col.levy = g.turn;
+    log(g, `${nameOf(g, s)} arruola fanteria su ${p.name}.`, s);
+    return null;
+  }
+  const inv = p.col.inv;
+  if (!inv || inv.s !== s) return 'Non hai truppe che combattono su questo pianeta.';
+  if (a.type === 'stance') {
+    if (!Object.prototype.hasOwnProperty.call(D.STANCES, a.stance)) return 'Ordine sconosciuto.';
+    inv.stance = a.stance;
+    return null;
+  }
+  if (!orbitControl(g, s, h)) return 'Senza il dominio dell\'orbita le truppe non possono ritirarsi.';
+  reembark(g, h, inv.troops);
+  delete p.col.inv;
+  log(g, `${nameOf(g, s)} ritira le truppe da ${p.name}.`, s);
+  report(g, p.owner, `Le truppe di ${nameOf(g, s)} si ritirano da ${p.name}.`);
+  return null;
+}
+
+// IA: truppe, sbarchi e presidi. war = l'IA è in fase di conquista
+function aiGround(g, s, war) {
+  const pl = g.players[s], fac = R.faction(pl);
+  const hexes = Object.values(g.hexes);
+  const mine = hexes.filter(h => h.obj && h.obj.owner === s && h.obj.col);
+  const cap = garrisonCap;
+  // difesa: leva dove il nemico è sbarcato o sta assediando
+  for (const h of mine) {
+    const st = R.colonyStats(h.obj, fac);
+    if (h.obj.col.inv || (h.obj.col.hp < st.maxhp * 0.6 && g.units.some(x => foe(g, s, x.s) && x.s >= 0 && dist(x, h) <= 1))) act(g, s, { type: 'levy', hex: key(h.q, h.r) });
+  }
+  // ordini alle truppe già sbarcate
+  for (const h of hexes) {
+    const inv = h.obj && h.obj.col && h.obj.col.inv;
+    if (!inv || inv.s !== s) continue;
+    const win = st => invasionForecast(g, s, h, [], st).win;
+    act(g, s, { type: 'stance', hex: key(h.q, h.r), stance: win('assault') ? 'assault' : win('advance') ? 'advance' : 'dig' });
+  }
+  const troops = () => g.units.filter(x => x.s === s && isTroop(x));
+  // bersaglio: la colonia nemica già sotto le proprie navi da guerra, altrimenti la più vicina a casa
+  const home = capitalHex(g, s);
+  const tgs = hexes.filter(h => h.obj && h.obj.col && foe(g, s, h.obj.owner));
+  const held = h => g.units.some(x => x.s === s && x.atk > 0 && !isTroop(x) && x.q === h.q && x.r === h.r);
+  tgs.sort((a, b) => held(b) - held(a) || dist(a, home || a) - dist(b, home || b));
+  const tg = tgs[0];
+  for (const u of troops()) {
+    if (!g.units.includes(u) || u.acted) continue;
+    if (war && tg && held(tg)) {
+      if (dist(u, tg) > 0) moveToward(g, u, tg);
+      continue;
+    }
+    // senza bersaglio: raduno e presidio in patria
+    const post = mine.filter(h => (h.obj.col.troops || []).length < cap(R.colonyStats(h.obj, fac)) - (war ? 2 : 0)).sort((a, b) => dist(a, u) - dist(b, u))[0];
+    if (post && dist(post, u) > 0) moveToward(g, u, post);
+    if (post && dist(post, u) === 0) act(g, s, { type: 'garrison', unit: u.id });
+  }
+  if (tg && held(tg)) {
+    const here = troops().filter(x => x.q === tg.q && x.r === tg.r && !x.acted);
+    if (here.length && !landingError(g, s, tg) && (tg.obj.col.inv || invasionForecast(g, s, tg, here).win)) act(g, s, { type: 'invade', unit: here[0].id });
+  }
+  // addestramento: un gruppo da sbarco quando si va in guerra, qualche presidio altrimenti
+  const want = war ? 5 : 1;
+  if (troops().length < want) {
+    for (const h of mine) {
+      const st = R.colonyStats(h.obj, fac);
+      if (!st.port || !st.blv.barracks || (h.obj.col.yard || []).length >= 3) continue;
+      const list = war ? shuffle(['titan', 'mech', 'tanks', 'engineers']).concat('marines') : ['sentinel', 'marines'];
+      const queued = (h.obj.col.yard || []).filter(x => D.SHIPS[x.ship].gatk).length;
+      if (troops().length + queued >= want) break;
+      const factories = playerTotals(g, s).factories;
+      if (list.some(sid => R.canAfford(pl.res, R.shipCost(sid, pl, factories)) && !act(g, s, { type: 'buildShip', hex: key(h.q, h.r), ship: sid }))) break;
+    }
+  }
 }
 
 function doAttack(g, u, h, dmgOverride, support) {
@@ -1229,6 +1504,7 @@ function doAttack(g, u, h, dmgOverride, support) {
     if (support && support.length) att.squad = support.map(x => unitName(x));
     // l'evento di combattimento viene creato prima, così il bottino si aggancia a lui
     const ev = att.seat >= 0 ? pushEvent(g, att.seat, { type: 'combat', role: 'att' }) : null;
+    const guns = tg.kind === 'unit' && !dmgOverride && !modFx(u, 'emp') ? planetGuns(g, h, tg.u.s) : null;
     const ret = damageTarget(g, u.s, h, tg, dmg, u);
     const defA = afterInfo(g, h, tg, defB);
     log(g, `${nameOf(g, u.s)}: ${unitName(u)} colpisce ${label} per ${dmg} danni${ret ? `, contrattacco di ${ret}` : ''}.`, u.s);
@@ -1242,6 +1518,8 @@ function doAttack(g, u, h, dmgOverride, support) {
     if (dmgOverride) notes.push(`Attacco speciale da carta: ${dmgOverride} danni fissi, senza dadi e senza contrattacco.`);
     else if (hasMod(u, 'plasma') && ret) notes.push('Il Rostro al plasma impedisce il contrattacco.');
     if (tg.kind === 'colony' && defB.def) notes.push(`Le difese della colonia (${defB.def}) generano il contrattacco.`);
+    if (tg.kind === 'colony' && defA.hp <= 1) notes.push('Le difese del pianeta sono annientate, ma le navi non bastano per conquistarlo: servono truppe da sbarco.');
+    if (guns && guns.ret) notes.push(`Battaglia in orbita: le difese di ${guns.name} hanno sparato insieme al difensore (${guns.ret} danni nel contrattacco).`);
     combatEvent(g, att, attAfter, defB, defA, { dmg, roll, fixed: dmgOverride || 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, notes }, h, ev);
     return null;
   });
@@ -1260,6 +1538,7 @@ function doSquadAttack(g, grp, h) {
     const att = Object.assign(unitInfo(g, lead), { name: `Squadra ${lead.sq}`, squad: true, members, hp: members.reduce((t, m) => t + m.hp, 0), max: members.reduce((t, m) => t + m.max, 0) });
     const ev = pushEvent(g, s, { type: 'combat', role: 'att' });
     const shots = [];
+    const guns = tg.kind === 'unit' && !modFx(lead, 'emp') ? planetGuns(g, h, tg.u.s) : null;
     let ret = 0, total = 0;
     g._grp = new Set(grp);
     for (const x of grp) {
@@ -1272,7 +1551,7 @@ function doSquadAttack(g, grp, h) {
     }
     g._grp = null;
     const defA = afterInfo(g, h, tg, defB);
-    if (defA.dead) ret = 0;
+    if (defA.dead && tg.kind !== 'unit') ret = 0; // le difese del pianeta rispondono anche se la nave è distrutta
     log(g, `${nameOf(g, s)}: la squadra ${lead.sq} (${shots.length} navi) colpisce ${label} per ${total} danni${ret ? `, contrattacco di ${ret}` : ''}.`, s);
     // il contrattacco colpisce la nave più robusta della squadra, che fa da scudo alle altre
     const alive = grp.filter(x => g.units.includes(x)).sort((a, b) => b.hp - a.hp);
@@ -1291,6 +1570,8 @@ function doSquadAttack(g, grp, h) {
     if (retTo) notes.push(`Il contrattacco colpisce la nave più robusta della squadra (${retTo.name}).`);
     if (noRet) notes.push('Il Rostro al plasma impedisce il contrattacco.');
     if (tg.kind === 'colony' && defB.def) notes.push(`Le difese della colonia (${defB.def}) generano il contrattacco.`);
+    if (tg.kind === 'colony' && defA.hp <= 1) notes.push('Le difese del pianeta sono annientate, ma le navi non bastano per conquistarlo: servono truppe da sbarco.');
+    if (guns && guns.ret) notes.push(`Battaglia in orbita: le difese di ${guns.name} hanno sparato insieme al difensore (${guns.ret} danni nel contrattacco).`);
     combatEvent(g, att, attAfter, defB, defA, { dmg: total, roll: shots[0] ? shots[0].roll : null, shots, fixed: 0, ret: noRet ? 0 : ret, retBlocked: noRet ? ret : 0, retTo, notes }, h, ev);
     return null;
   });
@@ -1395,7 +1676,7 @@ function useAbility(g, s, a) {
         let n = 0;
         for (const t of o.tiles) { if (t.c) delete t.c; if (t.b && t.b !== 'hq') { t.b = null; delete t.lv; n++; } }
         delete (o.tiles.find(t => t.b === 'hq') || {}).lv;
-        o.col.hp = 1;
+        o.col.hp = 1; bombTroops(o);
         pl.stats.kills += 2;
         addLoot(g, s, 'pts', 4, 'Bombardamento atomico', sd.n);
         addLoot(g, s, 'note', `Su ${o.name} sono state rase al suolo ${n} strutture: resta solo il modulo di comando, con 1 punto di integrità.`);
@@ -1423,7 +1704,7 @@ function useAbility(g, s, a) {
             let n = 0;
             for (const t of o.tiles) { if (t.c) delete t.c; if (t.b && t.b !== 'hq') { t.b = null; delete t.lv; n++; } }
             delete (o.tiles.find(t => t.b === 'hq') || {}).lv;
-            o.col.hp = 1; razed++;
+            o.col.hp = 1; bombTroops(o); razed++;
             pl.stats.kills += 2; addLoot(g, s, 'pts', 4);
             report(g, o.owner, `La Zar Bomba di ${g.seats[s].name} ha raso al suolo ${n} strutture su ${o.name}.`);
             if (ev) ev.notes.push(`${o.name}: ${n} strutture rase al suolo.`);
@@ -1683,6 +1964,7 @@ function act(g, s, a) {
         u.up = u.up || [];
         if (u.up.includes(a.up)) return 'Questa nave ha già questo potenziamento.';
         if (up.armed && u.atk <= 0) return 'Serve una nave armata.';
+        if (!D.canUpgrade(u, a.up)) return up.mech ? 'Questo potenziamento è solo per i mech.' : 'Questo potenziamento è solo per le forze di terra.';
         if (!R.canAfford(pl.res, up.cost)) return 'Risorse insufficienti.';
         for (const k in up.cost) pl.res[k] -= up.cost[k];
         u.up.push(a.up);
@@ -1803,6 +2085,7 @@ function act(g, s, a) {
       }
       case 'ability': return useAbility(g, s, a);
       case 'invade': { const u = myUnit(g, s, a.unit); if (!u) return 'Nave non trovata.'; return doInvade(g, s, u); }
+      case 'garrison': case 'embark': case 'levy': case 'stance': case 'withdraw': return groundAct(g, s, a);
       case 'cancelShip': {
         const h = g.hexes[a.hex];
         if (!h || !h.obj || h.obj.owner !== s || !h.obj.col) return 'Non è una tua colonia.';
@@ -1980,6 +2263,7 @@ function aiTurnEasy(g, s) {
   // difficoltà e strategia
   const seat = g.seats[s], DF = D.AIDIFF[seat.diff || 'normal'] || D.AIDIFF.normal, ST = seat.style || 'balanced';
   const aggroTurn = DF.aggro - (ST === 'conquer' ? 10 : 0);
+  const atWar = (g.opts && g.opts.victory === 'annihil' && g.turn > 20) || (ST === 'conquer' && g.turn > aggroTurn + 6) || (seat.diff === 'hard' && g.turn > 50);
   aiDiplomacy(g, s);
   // carte senza bersaglio
   for (let i = pl.hand.length - 1; i >= 0; i--) {
@@ -2019,12 +2303,13 @@ function aiTurnEasy(g, s) {
       if (a && a.q === u.q && a.r === u.r) act(g, s, { type: 'mine', unit: u.id });
     } else if (u.atk > 0 && sd.conquer) {
       // annientamento: dopo il turno 20 l'IA va a caccia di colonie nemiche
-      if (((g.opts && g.opts.victory === 'annihil' && g.turn > 20) || (ST === 'conquer' && g.turn > aggroTurn + 6) || (seat.diff === 'hard' && g.turn > 50)) && u.hp > 5) {
+      if (atWar && u.hp > 5) {
         const cols = hexes.filter(h => h.obj && h.obj.col && foe(g, s, h.obj.owner)).sort((a, b) => dist(a, u) - dist(b, u));
         const c0 = cols[0];
         if (c0 && dist(c0, u) <= 12) {
-          if (dist(c0, u) > 1) moveToward(g, u, c0);
-          if (dist(c0, u) <= 1 && !u.attacked) { doAttack(g, u, c0); u.attacked = true; }
+          const soft = c0.obj.col.hp <= R.colonyStats(c0.obj, R.faction(g.players[c0.obj.owner])).maxhp * D.LAND_HP;
+          if (dist(c0, u) > (soft ? 0 : 1)) moveToward(g, u, c0); // difese abbattute: si prende l'orbita per lo sbarco
+          if (dist(c0, u) <= 1 && !u.attacked && (!soft || hostileTargets(g, s, c0)[0].kind === 'unit')) { doAttack(g, u, c0); u.attacked = true; }
           continue;
         }
       }
@@ -2064,6 +2349,7 @@ function aiTurnEasy(g, s) {
     else if (ST === 'expand') prio.unshift('hab', 'farm');
     else if (ST === 'conquer') prio.unshift('factory', 'turret');
     if (!st.port && myCols.length > 2 && Math.random() < (ST === 'conquer' ? 0.5 : 0.2)) prio.unshift('port');
+    if (st.port && !p.tiles.some(t => t.b === 'barracks' || (t.c && t.c.b === 'barracks')) && (atWar || g.turn > 25)) prio.unshift('barracks');
     const isForge = forge && forge.h === h;
     if (isForge) for (const b of ['assembly', 'factory']) if (!p.tiles.some(t => t.b === b || (t.c && t.c.b === b))) prio.unshift(b);
     let done = false;
@@ -2122,6 +2408,7 @@ function aiTurnEasy(g, s) {
       if (R.canAfford(pl.res, cost)) { act(g, s, { type: 'buildShip', hex: key(port.h.q, port.h.r), ship: sid }); break; }
     }
   }
+  aiGround(g, s, atWar);
   // super navi e armi segrete: l'IA usa le capacità sul primo bersaglio utile
   for (const u of g.units.filter(x => x.s === s && D.SHIPS[x.type] && (D.SHIPS[x.type].abil || []).length)) {
     for (const ab of D.SHIPS[u.type].abil) {
@@ -2142,7 +2429,7 @@ function aiTurnEasy(g, s) {
     const h = g.hexes[key(u.q, u.r)];
     if (!h.obj || h.obj.owner !== s || !h.obj.col || !R.colonyStats(h.obj, fac).port) continue;
     if (u.hp < u.max) act(g, s, { type: 'repair', unit: u.id });
-    if (pl.res.cr > 70) for (const id of Object.keys(D.UPGRADES)) if (!(u.up || []).includes(id) && (pl.techs || []).includes(D.UPGRADES[id].tech) && R.canAfford(pl.res, D.UPGRADES[id].cost)) { act(g, s, { type: 'upgrade', unit: u.id, up: id }); break; }
+    if (pl.res.cr > 70) for (const id of Object.keys(D.UPGRADES)) if (!(u.up || []).includes(id) && (pl.techs || []).includes(D.UPGRADES[id].tech) && D.canUpgrade(u, id) && R.canAfford(pl.res, D.UPGRADES[id].cost)) { act(g, s, { type: 'upgrade', unit: u.id, up: id }); break; }
   }
   // carte speciali: l'IA equipaggia tutto quello che può
   pl.specials = pl.specials || [];
@@ -2231,6 +2518,16 @@ function viewFor(g, s) {
     if (h.obj && h.obj.tiles && h.obj.owner !== s) {
       // la superficie altrui non si vede
       hexes[k] = { ...hexes[k], obj: { ...h.obj, tiles: undefined, nTiles: h.obj.tiles.length, nBuild: h.obj.tiles.filter(t => t.b).length } };
+      if (h.obj.col) {
+        const { troops, inv, ...col } = h.obj.col, o2 = hexes[k].obj;
+        o2.col = col;
+        if (inv) col.inv = inv.s === s ? inv : { s: inv.s, ctl: inv.ctl };
+        // ricognizione: di una colonia nemica in vista si stimano guarnigione e integrità massima
+        if (vis.has(k) && s >= 0) {
+          const gr = garrisonOf(g, h);
+          o2.intel = { gar: gr.base, militia: gr.militia, fixed: gr.fixed, troops: (troops || []).length, maxhp: R.colonyStats(h.obj, R.faction(g.players[h.obj.owner])).maxhp, why: landingError(g, s, h) };
+        }
+      }
     }
   }
   const units = g.units.filter(u => vis.has(key(u.q, u.r)));
@@ -2245,6 +2542,6 @@ function viewFor(g, s) {
   return { ...base, turn: g.turn, cur: g.cur, hexes, units, players, log: g.log.slice(-60), winner: g.winner, dip, offers, gev, gevHist: g.gevHist || [] };
 }
 
-const AI = require('./ai.js')({ D, R, act, foe, allied, score, visibleSet, playerTotals, defenseOf, hostileTargets, garrisonOf, hasMod, modFx, colStats, hasShipOrQueued });
+const AI = require('./ai.js')({ D, R, act, foe, allied, score, visibleSet, playerTotals, defenseOf, hostileTargets, garrisonOf, landingError, invasionForecast, breachOf, garrisonCap, planetGuns, hasMod, modFx, colStats, hasShipOrQueued });
 
-module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, log, startGalEvent, relOf, foe, diplo };
+module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, aiGround, invasionForecast, landingError, orbitControl, garrisonOf, log, startGalEvent, relOf, foe, diplo };

@@ -173,6 +173,58 @@
     return c;
   };
 
+  // ---------- guerra di terra (calcoli senza dadi, usati da server e browser) ----------
+  // forza di una truppa su un certo tipo di pianeta; def = sta difendendo una colonia
+  R.troopForce = (u, ptype, def) => {
+    const sd = D.SHIPS[u.type];
+    let v = (def && sd.gdfn) || sd.gatk || 0;
+    v += (u.vet || 0) + (u.up || []).reduce((t, id) => t + (D.UPGRADES[id].fx.gatk || 0), 0);
+    v *= (D.GTERR[ptype] || {})[sd.gcls] || 1;
+    return Math.max(1, Math.round(v * (0.5 + 0.5 * Math.max(0, u.hp) / u.max)));
+  };
+  // voci di forza di un gruppo di truppe: singole unità, supporto dei mech, armi combinate
+  R.troopParts = (troops, ptype, def) => {
+    const parts = troops.map(u => ({ n: D.SHIPS[u.type].n + (u.vet ? ' ' + '★'.repeat(u.vet) : ''), v: R.troopForce(u, ptype, def) }));
+    const sup = troops.reduce((t, u) => t + (D.SHIPS[u.type].sup || 0) * Math.min(3, troops.length - 1), 0);
+    if (sup) parts.push({ n: 'Supporto dei mech', v: sup });
+    const cls = new Set(troops.map(u => D.SHIPS[u.type].gcls)).size;
+    if (cls > 1) parts.push({ n: `Armi combinate (${cls} specialità)`, v: cls > 2 ? 5 : 2 });
+    return parts;
+  };
+  R.sumParts = parts => parts.reduce((t, x) => t + x.v, 0);
+  // appoggio delle navi in orbita a una battaglia di terra
+  R.orbitSupport = units => (units.length ? Math.min(D.GROUND_ORBIT_CAP, Math.ceil(units.reduce((t, u) => t + u.atk, 0) / 3) + units.reduce((t, u) => t + ((D.SHIPS[u.type] || {}).orbit || 0), 0)) : 0);
+  // esito di un round: quanto controllo si guadagna e quanti danni prendono le due parti
+  R.groundStep = (aTot, dTot, stance, chrono) => {
+    const S = D.STANCES[stance] || D.STANCES.advance;
+    let delta = Math.max(-25, Math.min(40, 12 + 3 * (aTot - dTot)));
+    if (delta > 0) delta *= S.ctl * (chrono ? 0.5 : 1); else if (stance === 'dig') delta /= 2;
+    return { delta: Math.round(delta), aLoss: Math.max(1, Math.round(dTot * 0.35 * S.loss)), dLoss: Math.round(aTot * 0.3) };
+  };
+  // i colpi vanno prima alle unità più corazzate; restituisce le truppe perdute
+  R.applyLoss = (troops, loss) => {
+    for (const u of troops.slice().sort((a, b) => D.SHIPS[b.type].def - D.SHIPS[a.type].def || b.hp - a.hp)) {
+      const x = Math.min(u.hp, loss);
+      u.hp -= x; loss -= x;
+      if (loss <= 0) break;
+    }
+    return troops.filter(u => u.hp <= 0);
+  };
+  // previsione con dadi medi: gar = { militia, fixed } (vedi garrisonOf); orbit = appoggio dall'orbita
+  R.groundForecast = (troops, ptype, orbit, gar, opt) => {
+    const o = opt || {}, me = troops.map(u => ({ ...u }));
+    let ctl = o.ctl || 0, alive = me, n = 0;
+    while (alive.length && ctl < 100 && n < 20) {
+      n++;
+      const st = R.groundStep(R.sumParts(R.troopParts(alive, ptype)) + orbit, Math.round(gar.militia * (1 - ctl / 200)) + gar.fixed, o.stance || 'advance', o.chrono);
+      ctl = Math.max(0, Math.min(100, ctl + st.delta));
+      if (ctl >= 100) break;
+      R.applyLoss(alive, st.aLoss);
+      alive = alive.filter(u => u.hp > 0);
+    }
+    return { win: ctl >= 100, turns: n, ctl };
+  };
+
   R.canAfford = (res, cost) => Object.keys(cost).every(k => (res[k] || 0) >= cost[k]);
 
   R.costText = cost => Object.keys(cost).map(k => cost[k] + ' ' + D.RES_NAME[k].toLowerCase()).join(', ') || 'gratis';
