@@ -382,6 +382,7 @@ function newGame(code) {
 }
 
 function log(g, msg, seat) {
+  if (g._quiet) return; // azioni di routine dell'IA
   g.log.push({ t: g.turn, msg, s: seat === undefined ? null : seat });
   if (g.log.length > 200) g.log.splice(0, g.log.length - 200);
 }
@@ -1965,7 +1966,13 @@ function moveToward(g, u, target) {
   if (best) { u.mp -= bc; u.q = best[0]; u.r = best[1]; }
 }
 
+// livello facile: IA semplice; normale e difficile usano server/ai.js
 function aiTurn(g, s) {
+  if ((g.seats[s].diff || 'normal') === 'easy') return aiTurnEasy(g, s);
+  aiDiplomacy(g, s);
+  return AI.aiTurn(g, s);
+}
+function aiTurnEasy(g, s) {
   const pl = g.players[s];
   const fac = R.faction(pl);
   const hexes = Object.values(g.hexes);
@@ -2237,5 +2244,7 @@ function viewFor(g, s) {
   const gev = (g.gev || []).map(e => ({ ...e }));
   return { ...base, turn: g.turn, cur: g.cur, hexes, units, players, log: g.log.slice(-60), winner: g.winner, dip, offers, gev, gevHist: g.gevHist || [] };
 }
+
+const AI = require('./ai.js')({ D, R, act, foe, allied, score, visibleSet, playerTotals, defenseOf, hostileTargets, garrisonOf, hasMod, modFx, colStats, hasShipOrQueued });
 
 module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, log, startGalEvent, relOf, foe, diplo };
