@@ -158,14 +158,14 @@ function aiWants(g, ai, o) {
   }
   return aiMood();
   function aiMood() {
-  if (o.kind === 'truce') {
-    const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
-    return [r < p, 'Per ora preferisce tenersi le mani libere.'];
-  }
-  const rel = (g.dip || {})[pairKey(ai, o.from)];
-  if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
-  const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
-  return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
+    if (o.kind === 'truce') {
+      const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
+      return [r < p, 'Per ora preferisce tenersi le mani libere.'];
+    }
+    const rel = (g.dip || {})[pairKey(ai, o.from)];
+    if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
+    const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
+    return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
   }
 }
 // annientamento: con questa alleanza sarebbero tutti alleati e la partita finirebbe
