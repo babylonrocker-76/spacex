@@ -555,8 +555,11 @@
     const feats = [];
     if (sd.gatk) feats.push(['colony', 'Forza d\'invasione', sd.gatk + (sd.sup ? ` · +${sd.sup} a ogni altra truppa` : '')]);
     if (sd.siege) feats.push(['nuke', 'Assedio', `danni ×${sd.siege} contro colonie, nidi e nativi`]);
-    if (sd.orbit) feats.push(['atk', 'Appoggio dall\'orbita', `+${sd.orbit} alle invasioni`]);
-    if (sd.conquer) feats.push(['atk', 'Conquista', 'può prendere le colonie nemiche']);
+    if (sd.orbit) feats.push(['atk', 'Appoggio dall\'orbita', `+${sd.orbit} alle battaglie di terra`]);
+    if (sd.gdfn) feats.push(['def', 'Forza in difesa', `${sd.gdfn} quando presidia una tua colonia`]);
+    if (sd.breach) feats.push(['nuke', 'Breccia', `annulla fino a ${sd.breach} punti di bunker e caserme`]);
+    if (sd.gcls) feats.push(['zones', D.GCLS[sd.gcls], Object.entries(D.GTERR).filter(([, m]) => m[sd.gcls]).map(([t, m]) => `${D.PTYPES[t].n} ${m[sd.gcls] > 1 ? '+' : '−'}${Math.round(Math.abs(m[sd.gcls] - 1) * 100)}%`).join(', ')]);
+    if (sd.conquer) feats.push(['atk', 'Nave da guerra', 'conquista il dominio dell\'orbita, necessario per sbarcare le truppe']);
     if (sd.colonizer) feats.push(['colony', 'Colonizzazione', sd.ark ? 'fonda una colonia già attrezzata' : 'fonda nuove colonie']);
     if (sd.mine) feats.push(['mine', 'Estrazione', `resa ×${sd.mine} dagli asteroidi`]);
     if (sd.nebula) feats.push(['en', 'Nebulose', 'raccoglie energia e scienza nelle nebulose']);
@@ -593,8 +596,8 @@
   }
   function infoUpgrade(id) {
     const up = D.UPGRADES[id], p = me(), ok = (p.techs || []).includes(up.tech);
-    return `<div class="ihead"><span class="ibigic">${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><div><small class="eyebrow">Potenziamento di nave · spazioporto</small><h2>${esc(up.n)}</h2><p class="ibig-d">${esc(up.d)}</p></div></div>
-      <div class="stats istats">${stat('research', 'Ricerca richiesta', `${esc(D.TECHS[up.tech].n)} ${ok ? '✓' : '(da fare)'}`)}${stat('fleet', 'Navi', up.armed ? 'solo navi armate' : 'tutte le navi')}</div>
+    return `<div class="ihead"><span class="ibigic">${IC(up.fx.atk || up.fx.gatk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><div><small class="eyebrow">Potenziamento di nave · spazioporto</small><h2>${esc(up.n)}</h2><p class="ibig-d">${esc(up.d)}</p></div></div>
+      <div class="stats istats">${stat('research', 'Ricerca richiesta', `${esc(D.TECHS[up.tech].n)} ${ok ? '✓' : '(da fare)'}`)}${stat('fleet', 'Navi', up.mech ? 'solo mech' : up.ground ? 'solo forze di terra' : up.armed ? 'solo navi armate' : 'tutte le navi')}</div>
       <h4>Costo</h4><div class="icost">${Object.entries(up.cost).map(([k, v]) => `<span class="${(p.res[k] || 0) >= v ? '' : 'noc'}">${resIcon(k)}<b>${v}</b> ${esc(D.RES_NAME[k])}<small>hai ${Math.floor(p.res[k] || 0)}</small></span>`).join('')}</div>
       <p class="hint">Si installa una sola volta per nave, quando la nave è ferma su una tua colonia con spazioporto.</p>`;
   }
@@ -765,6 +768,7 @@
         ${stat('hull', 'Scafo', `${su.hp}/${su.max}`, `<span class="bar"><i style="width:${Math.min(100, su.hp / su.max * 100)}%;background:${su.hp / su.max > 0.5 ? 'var(--good)' : '#ffc23d'}"></i></span>`)}
         ${stat('move', 'Movimento', `${su.mp} / ${mpMax(su)}`)}
         ${stat('atk', 'Attacco', su.atk ? su.atk + (su.attacked ? ' (usato)' : '') : 'nessuno')}
+        ${isTroop(su) ? stat('colony', 'Forza a terra', `${sd.gatk + (su.vet || 0) + (su.up || []).reduce((t, m) => t + (D.UPGRADES[m].fx.gatk || 0), 0)}${sd.gdfn ? ` · ${sd.gdfn} in difesa` : ''}${su.vet ? ' ' + '★'.repeat(su.vet) : ''}`) : ''}
         ${stat('eye', 'Posizione', esc(placeName(su.q, su.r)))}
       </div>
       ${(su.mods || []).length ? `<h4>Moduli installati ${su.mods.length}/${D.shipSlots(su.type)}</h4><div class="tags">${su.mods.map(m => `<span class="tag ilink" data-info="sp:${m}" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}</span>`).join('')}</div>` : `<p class="hint">Slot moduli liberi: ${D.shipSlots(su.type)}. Equipaggiali da «Speciali».</p>`}
@@ -831,10 +835,11 @@
     } else body += `<p class="hint">Scafo integro: niente da riparare.</p>`;
     body += '<h4>Potenziamenti</h4>';
     for (const [id, up] of Object.entries(D.UPGRADES)) {
+      if (up.ground && !D.canUpgrade(su, id)) continue;
       const have = (su.up || []).includes(id), unlocked = techs.includes(up.tech), armedOk = !up.armed || su.atk > 0;
       const ok = unlocked && armedOk && !have && R.canAfford(p.res, up.cost);
       const status = have ? '<span class="tag up">installato</span>' : !unlocked ? `<span class="lock">richiede «${esc(D.TECHS[up.tech].n)}»</span>` : !armedOk ? '<span class="lock">solo navi armate</span>' : `<button class="small" data-a="upgrade" data-up="${id}" ${ok && myTurn() ? '' : 'disabled'}>Installa</button>`;
-      body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b class="ilink" data-info="up:${id}">${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span><span class="ibtn" data-info="up:${id}" title="Dettagli">i</span>${status}</div>`;
+      body += `<div class="yrow ${have ? 'have' : !unlocked ? 'locked' : ''}"><span>${IC(up.fx.atk || up.fx.gatk ? 'atk' : up.fx.def || up.fx.hull ? 'def' : up.fx.move ? 'move' : 'eye')}</span><span><b class="ilink" data-info="up:${id}">${esc(up.n)}</b><small>${esc(up.d)} · ${esc(R.costText(up.cost))}</small></span><span class="ibtn" data-info="up:${id}" title="Dettagli">i</span>${status}</div>`;
     }
     return card(`Spazioporto di ${esc(o.name)}`, 'build', body, 'yard');
   }
@@ -894,24 +899,84 @@
     }
     return card(sd.secret ? 'Arma segreta' : 'Armi e motori della super nave', sd.secret ? sd.abil[0] : 'nuke', body, 'super');
   }
-  // invasione di terra: le truppe in orbita sbarcano sul pianeta
+  // ---------- guerra di terra ----------
+  const isTroop = x => !!D.SHIPS[x.type] && !!D.SHIPS[x.type].gatk;
+  const troopRow = (x, ptype, def, extra) => `<div class="trow2"><img src="${G.shipURL(x, myFac().color)}" alt=""><span>${esc(D.SHIPS[x.type].n)}${x.vet ? ` <em class="vet" title="Veterani: +${x.vet} forza">${'★'.repeat(x.vet)}</em>` : ''}<small>${esc(D.GCLS[D.SHIPS[x.type].gcls])} · ${x.hp}/${x.max}</small></span><b title="Forza su questo pianeta">${R.troopForce(x, ptype, def)}</b>${extra || ''}</div>`;
+  const ctlBar = (ctl, mine) => `<div class="ctl ${mine ? 'mine' : 'foe'}"><i style="width:${ctl}%"></i><b>${ctl}% del pianeta ${mine ? 'sotto il tuo controllo' : 'in mano nemica'}</b></div>`;
+  const terrNote = ptype => {
+    const t = Object.entries(D.GTERR[ptype] || {}).map(([k, v]) => `${D.GCLS[k]} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`);
+    return t.length ? `<p class="hint">Terreno ${esc(D.PTYPES[ptype].n.toLowerCase())}: ${t.join(', ')}.</p>` : '';
+  };
+  const orbitMine = k => V.units.filter(x => x.s === V.you && key(x.q, x.r) === k && x.atk > 0 && !isTroop(x));
+  // passi per conquistare una colonia nemica, con lo stato di ognuno
+  function conquestCard(h, o) {
+    const k = key(h.q, h.r), I = o.intel, orb = orbitMine(k).filter(x => D.SHIPS[x.type].conquer);
+    const foes = V.units.filter(x => key(x.q, x.r) === k && foeC(x.s)).length;
+    const max = I ? I.maxhp : null, lim = I ? Math.floor(max * D.LAND_HP) : null;
+    const troops = V.units.filter(x => x.s === V.you && key(x.q, x.r) === k && isTroop(x)).length;
+    const li = (ok, t) => `<li class="${ok ? 'ok' : 'no'}">${IC(ok ? 'check' : 'x')}${t}</li>`;
+    const steps = foeC(o.owner) ? `<h4>Per conquistarla</h4><ul class="reqs">
+      ${li(!foes && orb.length, foes ? `Dominio dell'orbita: elimina ${foes === 1 ? 'la nave nemica' : `le ${foes} navi nemiche`} sopra il pianeta` : 'Dominio dell\'orbita: una tua nave da guerra sopra il pianeta')}
+      ${li(I && o.col.hp <= lim, `Difese abbattute: integrità ${I ? `a ${lim} o meno (ora ${o.col.hp})` : 'dimezzata'}`)}
+      ${li(troops, 'Truppe da sbarco nell\'orbita del pianeta')}
+      ${li(false, 'Controllo del pianeta al 100% nella battaglia di terra')}</ul>
+      <p class="hint">Le navi da sole non conquistano: abbattono la flotta e le difese, poi servono le truppe.</p>` : '';
+    return card('Colonia straniera', 'def', `<div class="stats">${stat('build', 'Edifici', o.nBuild || 0)}${stat('def', 'Integrità', `${o.col ? o.col.hp : '?'}${max ? '/' + max : ''}`)}${I ? stat('colony', 'Guarnigione stimata', I.gar) + stat('fleet', 'Truppe di presidio', I.troops) : ''}</div>${terrNote(o.ptype)}${steps}`);
+  }
+  // battaglia in corso su un pianeta (vista dall'invasore o dal difensore)
+  function battleCard(h, o) {
+    const inv = o.col && o.col.inv;
+    if (!inv) return '';
+    const k = key(h.q, h.r), att = inv.s === V.you, name = esc(V.seats[inv.s].name);
+    if (!att && o.owner !== V.you) return card('Battaglia di terra', 'atk', `<p class="desc">Le truppe di ${name} controllano il ${inv.ctl}% del pianeta.</p>`, 'bad');
+    const orbit = V.units.some(x => key(x.q, x.r) === k && x.s === inv.s && x.atk > 0 && D.SHIPS[x.type].conquer);
+    if (!att) return card('Il pianeta è sotto invasione', 'atk', `${ctlBar(inv.ctl, false)}<p class="desc">Le truppe di ${name} combattono in superficie: a ogni loro turno si tira un nuovo round. Al 100% perdi la colonia; intanto le zone occupate non producono e l'integrità non si ripara.</p>
+      <p class="hint">Come reagire: ${orbit ? 'distruggi le navi nemiche in orbita, così gli invasori perdono il 30% della forza, si logorano e non possono completare la conquista' : 'gli invasori hanno perso l\'orbita, resisti'}. Con una caserma puoi arruolare fanteria a ogni turno.</p>`, 'bad');
+    const troops = inv.troops || [], I = o.intel;
+    const parts = R.troopParts(troops, o.ptype), sup = R.orbitSupport(orbitMine(k));
+    const force = Math.round((R.sumParts(parts) + sup) * (orbit ? 1 : D.SUPPLY_CUT));
+    const f = I && orbit ? R.groundForecast(troops, o.ptype, sup, I, { ctl: inv.ctl, stance: inv.stance, chrono: (o.col.mods || []).includes('chrono') }) : null;
+    return card('Battaglia di terra', 'atk', `${ctlBar(inv.ctl, true)}
+      <div class="invsum"><div><label>La tua forza</label><b>${force}</b><small>${troops.length} unità${sup ? ` + ${sup} dall'orbita` : ''}</small></div><div class="invvs">contro</div><div><label>Guarnigione</label><b>${I ? I.gar : '?'}</b><small>${I ? 'stima dei ricognitori' : 'fuori dal raggio visivo'}</small></div></div>
+      ${orbit ? '' : `<p class="note warn">${IC('atk')}<span>Hai perso il dominio dell'orbita: truppe al 70% della forza, logoramento, niente conquista.</span></p>`}
+      ${f && inv.stance !== 'dig' ? `<p class="note">${IC('info')}<span>${f.win ? `Con questo ordine la conquista è prevista in circa ${f.turns} turn${f.turns === 1 ? 'o' : 'i'}.` : 'Con questo ordine le truppe rischiano di non farcela: manda rinforzi o trincerati.'}</span></p>` : ''}
+      ${troops.map(x => troopRow(x, o.ptype)).join('')}${terrNote(o.ptype)}
+      <h4>Ordine alle truppe</h4><div class="stances">${Object.entries(D.STANCES).map(([id, S]) => `<button class="small ${inv.stance === id ? 'primary' : ''}" data-a="stance" data-k="${k}" data-st="${id}" title="${esc(S.d)}" ${myTurn() ? '' : 'disabled'}>${esc(S.n)}</button>`).join('')}</div><p class="hint">${esc(D.STANCES[inv.stance].d)} Il prossimo round si combatte all'inizio del tuo turno.</p>
+      ${myTurn() ? `<div class="actions">${btn('withdraw', 'Ritira le truppe in orbita', 'x', 'ghost', `data-k="${k}" ${orbit ? '' : 'disabled title="Serve il dominio dell\'orbita"'}`)}</div>` : ''}`, 'inv');
+  }
+  // truppe di presidio di una propria colonia
+  function garrisonCard(h, o, st) {
+    const k = key(h.q, h.r), list = o.col.troops || [], cap = D.GARRISON_SLOTS + (st.blv.barracks || 0), bar = !!st.blv.barracks;
+    const p = me(), ok = myTurn() && bar && o.col.levy !== V.turn && list.length < cap && R.canAfford(p.res, D.LEVY_COST);
+    const why = !bar ? 'Serve una caserma attiva' : o.col.levy === V.turn ? 'Leva già fatta in questo turno' : list.length >= cap ? 'Presidio al completo' : R.costText(D.LEVY_COST);
+    const waiting = V.units.filter(x => x.s === V.you && key(x.q, x.r) === k && isTroop(x) && !x.acted);
+    return card(`Presidio di terra ${list.length}/${cap}`, 'colony', `
+      ${list.map((x, i) => troopRow(x, o.ptype, true, myTurn() && !o.col.inv ? `<button class="small ghost" data-a="embark" data-k="${k}" data-i="${i}">Imbarca</button>` : '')).join('') || '<p class="hint">Nessuna truppa: in caso di sbarco combatte solo la milizia dei coloni.</p>'}
+      ${myTurn() ? `<div class="actions">${waiting.length && list.length < cap ? btn('garrison', `Schiera ${esc(D.SHIPS[waiting[0].type].n)}`, 'colony', 'primary', `data-id="${waiting[0].id}"`) : ''}${btn('levy', 'Leva di fanteria', 'fleet', '', `data-k="${k}" ${ok ? '' : 'disabled'}`)}</div>` : ''}
+      <p class="hint">Leva di fanteria: ${esc(why.replace(/^./, c => c.toLowerCase()))}. Il presidio difende dagli sbarchi e recupera 2 punti a turno.</p>`, 'garr');
+  }
+  // sbarco: le truppe in orbita scendono sul pianeta
   function invadeCard(su, here) {
     const o = here.obj;
-    if (!D.SHIPS[su.type].gatk || !o || !(o.kind === 'planet' || o.kind === 'moon')) return '';
+    if (!isTroop(su) || !o || !(o.kind === 'planet' || o.kind === 'moon')) return '';
     const enemyCol = o.col && foeC(o.owner);
     if (!enemyCol && !o.natives) return '';
-    const troops = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && D.SHIPS[x.type].gatk && !x.acted);
-    const blocked = V.units.some(x => x.q === su.q && x.r === su.r && foeC(x.s) && x.atk > 0);
-    let force = troops.reduce((t, x) => t + D.SHIPS[x.type].gatk, 0);
-    force += troops.reduce((t, x) => t + (D.SHIPS[x.type].sup || 0) * Math.min(3, troops.length - 1), 0);
-    const orb = V.units.filter(x => x.s === V.you && x.q === su.q && x.r === su.r && x.atk > 0 && !(D.SHIPS[x.type].gatk && !D.SHIPS[x.type].sup) && !troops.includes(x));
-    const orbV = orb.length ? Math.min(D.ORBIT_SUP_CAP, Math.ceil(orb.reduce((t, x) => t + x.atk, 0) / 3) + orb.reduce((t, x) => t + (D.SHIPS[x.type].orbit || 0), 0)) : 0;
-    const rows = troops.map(x => `<div class="trow2"><img src="${G.shipURL(x, myFac().color)}" alt=""><span>${esc(D.SHIPS[x.type].n)}</span><b>${D.SHIPS[x.type].gatk}${D.SHIPS[x.type].sup ? ` <small>+${D.SHIPS[x.type].sup} supporto</small>` : ''}</b></div>`).join('');
-    const target = enemyCol ? `la colonia di ${esc(V.seats[o.owner].name)} su ${esc(o.name)}` : `i ${esc(o.natives.n)} su ${esc(o.name)}`;
-    return card('Invasione di terra', 'colony', `<p class="desc">Le truppe in orbita possono sbarcare e attaccare ${target}. Forza d'invasione più un dado contro guarnigione più un dado: se vinci prendi il pianeta.</p>
-      <div class="invsum"><div><label>Forza d'invasione</label><b>${force + orbV}</b><small>${troops.length} unità${orbV ? ` + ${orbV} dall'orbita` : ''}</small></div><div class="invvs">contro</div><div><label>Guarnigione</label><b>?</b><small>caserme, bunker, difese e flotta</small></div></div>
-      ${rows}${blocked ? '<p class="note warn">Navi nemiche armate in orbita: prima libera l\'orbita.</p>' : ''}
-      ${myTurn() ? `<div class="actions">${btn('invade', `Sbarca con ${troops.length} unità`, 'colony', 'danger big', troops.length && !blocked ? '' : 'disabled')}</div>` : ''}`, 'inv');
+    const k = key(su.q, su.r);
+    const troops = V.units.filter(x => x.s === V.you && key(x.q, x.r) === k && isTroop(x) && !x.acted);
+    const inv = enemyCol && o.col.inv && o.col.inv.s === V.you ? o.col.inv : null;
+    const all = (inv ? inv.troops : []).concat(troops);
+    const sup = R.orbitSupport(orbitMine(k)), force = R.sumParts(R.troopParts(all, o.ptype)) + sup;
+    const breach = enemyCol ? all.reduce((t, x) => t + (D.SHIPS[x.type].breach || 0), 0) : 0;
+    const I = o.intel, gar = o.natives ? Math.round(o.natives.hp / 2) + 2 : I ? I.gar : '?';
+    const why = enemyCol && I ? I.why : null;
+    const f = enemyCol && I && troops.length ? R.groundForecast(all, o.ptype, sup, I, { ctl: inv ? inv.ctl : 0, stance: inv ? inv.stance : 'advance', chrono: (o.col.mods || []).includes('chrono') }) : null;
+    const txt = o.natives ? `Uno scontro solo contro i ${esc(o.natives.n)}: forza più un dado contro resistenza più un dado.` : inv ? 'Rinforzi: si uniscono alle truppe già a terra dal prossimo round.' : `Le truppe scendono su ${esc(o.name)} e combattono un round per turno, finché controlli tutto il pianeta.`;
+    return card(inv ? 'Rinforzi' : 'Sbarco', 'colony', `<p class="desc">${txt}</p>
+      <div class="invsum"><div><label>Forza di sbarco</label><b>${force}</b><small>${all.length} unità${sup ? `, ${sup} dall'orbita` : ''}</small></div><div class="invvs">contro</div><div><label>${o.natives ? 'Resistenza' : 'Guarnigione'}</label><b>${gar}</b><small>stima dei ricognitori</small></div></div>
+      ${troops.map(x => troopRow(x, o.ptype)).join('')}${terrNote(o.ptype)}
+      ${breach ? `<p class="hint">I genieri annullano fino a ${breach} punti di bunker e caserme.</p>` : ''}
+      ${why ? `<p class="note warn">${IC('atk')}<span>${esc(why)}</span></p>` : f ? `<p class="note">${IC('info')}<span>${f.win ? `Previsione: conquista in circa ${f.turns} turn${f.turns === 1 ? 'o' : 'i'}.` : 'Previsione: le truppe non bastano. Porta altre unità, mech o navi in orbita.'}</span></p>` : ''}
+      ${myTurn() ? `<div class="actions">${btn('invade', `Sbarca con ${troops.length} unità`, 'colony', 'danger big', troops.length && !why ? '' : 'disabled')}</div>` : ''}`, 'inv');
   }
   // collettore di nebulosa
   function nebulaCard(su, here) {
@@ -960,6 +1025,7 @@
       if (o.owner === V.you && o.tiles) {
         const st = colSt(o);
         const q = o.tiles.filter(t => t.c).sort((a, b) => a.c.o - b.c.o);
+        html += battleCard(h, o);
         html += card('La tua colonia', 'colony', `
           <div class="stats">${stat('def', 'Integrità', `${o.col.hp}/${st.maxhp}`, `<span class="bar"><i style="width:${Math.min(100, o.col.hp / st.maxhp * 100)}%"></i></span>`)}${stat('hull', 'Difesa', st.def)}${stat('build', 'Edifici', st.buildings)}${stat('store', 'Stoccaggio', '+' + st.store)}</div>
           <h4>Protocollo coloniale</h4>${(o.col.mods || []).length ? `<div class="tags">${o.col.mods.map(m => `<span class="tag ilink" data-info="sp:${m}" style="border-color:${D.RARITY[D.SPECIALS[m].rar].col}">${esc(D.SPECIALS[m].n)}: ${esc(D.SPECIALS[m].d)}</span>`).join('')}</div>` : '<p class="hint">Slot libero: equipaggia un protocollo da «Speciali».</p>'}
@@ -969,14 +1035,15 @@
           <h4>Cantiere ${Math.min(q.length, st.slots)}/${st.slots}</h4>
           ${q.length ? `<div class="rows">${q.map((t, i) => `<div class="row static"><img src="${G.buildingURL(t.c.b, myFac().color)}" alt=""><span><b>${esc(D.BUILD[t.c.b].n)}${t.c.lv ? ' → liv. ' + ROMAN[t.c.lv] : ''}</b><small>${i < st.slots ? (t.c.left === 1 ? 'Pronto al prossimo turno' : 'Mancano ' + t.c.left + ' turni') : 'In coda'}</small></span></div>`).join('')}</div>` : '<p class="hint">Nessuna costruzione in corso: apri la superficie per costruire.</p>'}
           <div class="actions">${btn('surface', 'Apri la superficie', 'build', 'primary big')}</div>`);
+        html += garrisonCard(h, o, st);
         if (st.port) html += portCard(o, st);
       } else if (o.owner !== null && o.owner !== undefined) {
-        html += card('Colonia straniera', 'def', `<div class="stats">${stat('build', 'Edifici', o.nBuild || 0)}${stat('def', 'Integrità', o.col ? o.col.hp : '?')}</div><p class="hint">Una nave da guerra che ne azzera l'integrità la conquista.</p>`);
+        html += battleCard(h, o) || conquestCard(h, o);
       } else if (!o.natives) {
         const cs = V.units.filter(u => u.s === V.you && D.SHIPS[u.type].colonizer);
         html += card('Mondo libero', 'colony', `<p class="desc">Puoi fondare una colonia qui: porta sopra questo esagono una <b>Nave colonia</b> e premi «Fonda colonia».${cs.length ? '' : ' Non ne hai: varane una dallo spazioporto della capitale.'}</p>${cs.length ? `<div class="actions">${cs.map(u => btn('selcol', `Usa la nave colonia · ${dist(u, h)} esagoni`, 'route', 'primary', `data-id="${u.id}"`)).join('')}</div>` : ''}`, 'good');
       }
-      if (o.natives) html += card(esc(o.natives.n) + ' · ostili', 'alien', `<p class="desc">${esc(o.natives.d)}</p><div class="stats">${stat('hull', 'Forza', `${o.natives.hp}/${o.natives.max}`, `<span class="bar"><i style="width:${o.natives.hp / o.natives.max * 100}%;background:#ff9a3c"></i></span>`)}</div><p class="hint">Impediscono la colonizzazione: attaccali con un incrociatore o usa la carta «Contatto xenologico».</p>`, 'bad');
+      if (o.natives) html += card(esc(o.natives.n) + ' · ostili', 'alien', `<p class="desc">${esc(o.natives.d)}</p><div class="stats">${stat('hull', 'Forza', `${o.natives.hp}/${o.natives.max}`, `<span class="bar"><i style="width:${o.natives.hp / o.natives.max * 100}%;background:#ff9a3c"></i></span>`)}</div><p class="hint">Impediscono la colonizzazione: attaccali con navi armate, sbarca con le truppe o usa la carta «Contatto xenologico».</p>`, 'bad');
       html += card('Ricchezza del sottosuolo', 'mine', `<div class="richg">${['met', 'water', 'food', 'rare'].map(k => `<div>${resIcon(k)}<span>${esc(D.RES_NAME[k])}</span>${pips(o.rich[k])}<small>${['Scarsa', 'Normale', 'Ricca', 'Abbondante'][o.rich[k]]}</small></div>`).join('')}</div>`);
       const cats = new Set();
       for (const b in D.BUILD) if (Object.keys(pt.terr).some(t => D.canBuildOn(b, t, o.ptype))) cats.add(D.BUILD[b].cat);
@@ -1035,6 +1102,10 @@
     if (a === 'upgrade') { act('upgrade', { unit: su, up: ds.up }); return; }
     if (a === 'minestop') { act('mine', { unit: su, stop: true }); return; }
     if (a === 'cancelship') { act('cancelShip', { hex: ds.k, i: +ds.i }); return; }
+    if (a === 'garrison') { act('garrison', { unit: +ds.id }); return; }
+    if (a === 'embark') { act('embark', { hex: ds.k, i: +ds.i }); return; }
+    if (a === 'levy' || a === 'withdraw') { act(a, { hex: ds.k }); return; }
+    if (a === 'stance') { act('stance', { hex: ds.k, stance: ds.st }); return; }
     if (a === 'invade') { act('invade', { unit: su }); return; }
     if (a === 'abil') { const h = V.hexes[ds.k]; act('ability', { unit: su, ab: ds.ab, q: h.q, r: h.r }); return; }
     if (['salvage', 'mine', 'colonize'].includes(a)) act(a, { unit: su });
@@ -1042,6 +1113,15 @@
 
   // ---------- portata di movimento (lato client) ----------
   // etichetta "in costruzione" sopra le proprie colonie
+  // battaglia di terra in corso: quanto pianeta controlla l'invasore
+  function drawBattleBadge(o, x, y, t) {
+    const inv = o.col.inv, w = 78, hgt = 15, c = facColor(inv.s);
+    ctx.fillStyle = 'rgba(30,6,10,.92)'; ctx.strokeStyle = `rgba(255,95,109,${0.65 + 0.35 * Math.sin(t / 220)})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - hgt / 2, w, hgt, 7); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 0.55; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x - w / 2 + 1, y - hgt / 2 + 1, Math.max(4, (w - 2) * inv.ctl / 100), hgt - 2, 6); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.font = '700 10px "Chakra Petch", sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`Invasione ${inv.ctl}%`, x, y + 0.5); ctx.textBaseline = 'alphabetic';
+  }
   function drawBuildBadge(o, x, y, t) {
     const q = o.tiles.filter(tl => tl.c).sort((a, b) => a.c.o - b.c.o);
     if (!q.length) return;
@@ -1297,6 +1377,7 @@
           ctx.fillText(o.name, x, y + HS * 0.72);
         }
         if (o.owner === V.you && o.tiles && o.col) drawBuildBadge(o, x, y - rad - 22, t);
+        if (o.col && o.col.inv) drawBattleBadge(o, x, y - rad - (o.owner === V.you && o.tiles && o.tiles.some(z => z.c) ? 42 : 24), t);
       } else if (o.kind === 'wreck') G.drawWreck(ctx, x, y, HS, h.q * 7 + h.r * 13 + 5);
       else if (o.kind === 'asteroids') {
         G.drawAsteroids(ctx, x, y, HS, o.dens, h.q * 11 + h.r * 3 + 1);
@@ -1739,7 +1820,7 @@
     { t: 'Fonda una colonia', h: 'Seleziona la <b>nave colonia</b>: i mondi liberi si illuminano con un cerchio verde e il pannello elenca i più vicini. Portala sopra uno di essi (può servire più di un turno) e premi <b>Fonda colonia</b>.', check: () => me().colonies >= 2, skip: true },
     { t: 'Il cantiere navale', h: 'Seleziona la tua capitale: nel pannello trovi lo <b>Spazioporto</b> con le navi che puoi varare, il loro costo e i turni di varo. Con lo spazioporto di livello più alto sblocchi navi più grandi. Prova a varare una nave.', check: () => did.has('buildShip'), skip: true },
     { t: 'Le squadre', h: 'Più navi nello stesso settore possono formare una <b>squadra</b> dal pannello della nave: si muove alla velocità della più lenta e in attacco sparano tutte insieme, ognuna con il proprio dado.', check: () => did.has('squad'), skip: true },
-    { t: 'Combattimento, assedi e truppe', h: 'Con una nave armata selezionata, <b>clic destro</b> su un nemico accanto per attaccare: ogni colpo è un tiro di dado contro la difesa del bersaglio. Le colonie nemiche si <b>assediano</b> fino a portarne l\'integrità a zero e conquistarle con tutti gli edifici, oppure si invadono con le <b>truppe di terra</b> (marines, carri, mech) contro la guarnigione. Torrette, bunker e cannoni difendono le tue colonie.' },
+    { t: 'Combattimento, assedi e truppe', h: 'Con una nave armata selezionata, <b>clic destro</b> su un nemico accanto per attaccare: ogni colpo è un tiro di dado contro la difesa del bersaglio. Le navi da sole <b>non conquistano</b> i pianeti: servono il <b>dominio dell\'orbita</b>, le difese dimezzate e le <b>truppe da sbarco</b> (fanteria, carri, mech), che combattono turno dopo turno fino a controllare il 100% del pianeta. Torrette, bunker e truppe di presidio difendono le tue colonie, e le difese del pianeta sparano anche nelle battaglie in orbita.' },
     { t: 'Livelli e armi segrete', h: 'Gli edifici salgono ai <b>livelli II e III</b> con la ricerca. Più avanti arrivano le super navi, e ogni fazione ha un\'<b>arma segreta</b> finale: si vara solo dopo aver completato tutte le ricerche, con spazioporto, fabbrica e linea di assemblaggio al livello III.' },
     { t: 'La diplomazia', el: '#btnDip', h: 'Apri <b>Diplomazia</b>: puoi proporre <b>tregue</b> e <b>alleanze</b>, scambiare risorse, pagare o chiedere tributi. L\'IA risponde subito, secondo la sua strategia e la sua forza. Prova a proporre una tregua.', check: () => !$('#diplo').classList.contains('hidden') || did.has('dipPropose') },
     { t: 'Gli eventi galattici', h: 'Ogni tanto la galassia cambia: <b>tempeste ioniche</b> che rallentano le navi, <b>incursioni di predoni</b>, <b>reliquie aliene</b> da recuperare, crisi e boom economici, pioggie di meteore e brillamenti stellari. Gli eventi in corso compaiono accanto al numero del turno: cliccali per i dettagli.' },
@@ -2185,6 +2266,15 @@
     }
     if (ev.inv) {
       const I = ev.inv, side = (t, parts, roll, tot, cls) => `<div class="invside ${cls}"><h4>${t}</h4>${parts.map(x => `<div><span>${esc(x.n)}</span><b>${x.v >= 0 ? '+' : ''}${x.v}</b></div>`).join('')}<div class="dice"><span>Dado</span><b>${roll}</b></div><div class="tot"><span>Totale</span><b>${tot}</b></div></div>`;
+      if (I.ctl !== undefined) {
+        const mine = I.role === 'att', head = I.end === 'win' ? (mine ? 'pianeta conquistato!' : 'colonia perduta') : I.end === 'lost' ? (mine ? 'invasione fallita' : 'invasione respinta!') : `controllo ${mine ? 'tuo' : 'nemico'} al ${I.ctl}%`;
+        const pics = (l, seat) => l.map(t => `<img src="${G.shipURL({ type: t.type }, facColor(seat))}" alt="" title="${esc(t.name)}">`).join('');
+        return `<header class="ev-head ${I.win ? 'win' : 'lose'} reveal"><span class="ev-ic">${G.icon('atk')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}: ${head}</h2></div></header>
+        <div class="invfx battle"><div class="invtroops lt">${pics(I.troops, I.s)}</div><div class="invtroops rt">${pics(I.garTroops, I.owner)}</div></div>
+        <div class="ctl big ${mine ? 'mine' : 'foe'}" style="--from:${I.ctl0}%"><i style="width:${I.ctl}%"></i><b>${I.ctl0}% → ${I.ctl}% sotto controllo degli invasori</b></div>
+        <div class="invgrid">${side(`Invasori · ${esc(D.STANCES[I.stance].n)}`, I.parts, I.aRoll, I.aTot, 'att')}${side('Guarnigione', I.gar, I.dRoll, I.dTot, 'def')}</div>
+        <ul class="ev-notes">${ev.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${lootHTML(ev)}`;
+      }
       return `<header class="ev-head ${I.win ? 'win' : 'lose'} reveal"><span class="ev-ic">${G.icon('colony')}</span><div><small>Turno ${ev.turn} · ${esc(ev.src || '')}</small><h2>${esc(ev.title)}: ${I.win ? 'vittoria' : 'respinta'}</h2></div></header>
         <div class="invfx"><div class="invtroops">${I.troops.map(t => `<img src="${G.shipURL({ type: t.type }, myFac().color)}" alt="" title="${esc(t.name)}">`).join('')}</div></div>
         <div class="invgrid">${side('Truppe sbarcate', I.parts, I.aRoll, I.aTot, 'att')}${side('Guarnigione', I.gar, I.dRoll, I.dTot, 'def')}</div>
@@ -2316,7 +2406,9 @@
     if (bid === 'qlab' || bid === 'alab') out.fx.push(['research', 'Super nave', 'serve, con laboratorio e spazioporto di livello III, per il Distruttore Iperstellare']);
     if (bid === 'xeno') out.fx.push(['alien', 'Danni alieni dimezzati', 'su questa colonia']);
     if (b.ret) out.fx.push(['atk', `+${Math.round(b.ret * lm)} contrattacco`, 'contro chi attacca la colonia']);
-    if (b.gdef) out.fx.push(['colony', `+${Math.round(b.gdef * lm)} guarnigione`, 'contro le invasioni di terra']);
+    if (b.gdef) out.fx.push(['colony', `+${Math.round(b.gdef * lm)} guarnigione`, 'contro gli sbarchi nemici']);
+    if (b.def || b.ret) out.fx.push(['fleet', 'Fuoco verso l\'orbita', 'aiuta le tue navi quando si combatte sopra il pianeta']);
+    if (bid === 'barracks') out.fx.push(['colony', `+${lv} posti di presidio`, 'e leva di fanteria, una volta per turno']);
     if (b.hpb) out.fx.push(['def', `+${Math.round(b.hpb * lm)} integrità massima`, '']);
     if (b.silo) out.fx.push(['atk', `${Math.round(b.silo * lm)} danni a 2 navi nemiche`, 'entro 1 esagono, a ogni tuo turno']);
     if (b.ion) out.fx.push(['move', 'Motori fritti', 'la nave colpita dal contrattacco resta ferma']);

@@ -1317,3 +1317,26 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .balr .balnet small{display:block;font:600 11px "Chakra Petch",sans-serif;color:var(--bad);text-align:right}
 .balr.short .balnet{font-size:16px;color:#ffc2c8}
 .offb{font:600 11px "Chakra Petch",sans-serif;font-style:normal;color:#ff8a96;border:1px solid rgba(255,95,109,.5);border-radius:99px;padding:1px 7px;margin-left:4px}
+
+/* guerra di terra */
+.ctl{position:relative;height:26px;border-radius:9px;overflow:hidden;background:#0a1020;border:1px solid var(--line);margin:8px 0}
+.ctl i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#1f7f9c,#55d6f5)}
+.ctl.foe i{background:linear-gradient(90deg,#8e2430,#ff6170)}
+.ctl b{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font:700 12px "Chakra Petch",sans-serif;color:#fff;text-shadow:0 1px 3px #000}
+.ctl.big{height:32px}.ctl.big b{font-size:14px}
+.ctl.big i{animation:ctlgrow 1.2s .3s ease-out both}
+@keyframes ctlgrow{from{width:var(--from)}}
+.stances{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.trow2 span small{display:block}
+.pc.garr .trow2{grid-template-columns:34px 1fr auto auto}
+.vet{color:#ffd54a;font-style:normal}
+.invfx.battle .invtroops{right:auto;width:48%;flex-wrap:wrap;gap:4px;left:1%}
+.invfx.battle .invtroops.rt{left:51%}
+.invfx.battle .invtroops img{width:46px;height:46px}
+@media (prefers-reduced-motion:reduce){.ctl.big i{animation:none}}
+.pc > .reqs{list-style:none;margin:6px 0;padding:0;display:grid;gap:6px;font-size:13px}
+.pc > .reqs li{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:start;color:var(--mut)}
+.pc > .reqs li.ok{color:var(--good)}
+.pc > .reqs li svg{width:16px;height:16px;margin-top:2px}
+#evtBox .invfx,#evtBox .ctl,#evtBox .invgrid{margin-left:22px;margin-right:22px}
+@media (max-width:700px){#evtBox .invfx,#evtBox .ctl,#evtBox .invgrid{margin-left:12px;margin-right:12px}}
