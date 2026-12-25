@@ -67,6 +67,18 @@
       tone({ type: 'square', f: 1600, f2: 120, dur: 0.28, a: 0.05, det: 15 });
       noise({ dur: 0.2, a: 0.08, type: 'highpass', freq: 2500 });
     },
+    // arrivo delle flotte: salto che rallenta
+    warp() { noise({ dur: 1.1, a: 0.28, type: 'bandpass', freq: 3200, freq2: 160, Q: 1.6, att: 0.08, wet: true }); tone({ type: 'sawtooth', f: 520, f2: 55, dur: 0.9, a: 0.09, lp: 1200, wet: true }); tone({ f: 70, f2: 38, t: 0.5, dur: 0.7, a: 0.35 }); },
+    // lancio di missili
+    missile() { noise({ dur: 0.55, a: 0.2, type: 'bandpass', freq: 500, freq2: 2600, Q: 1.2, att: 0.03 }); tone({ type: 'sawtooth', f: 140, f2: 420, dur: 0.4, a: 0.05, lp: 900 }); },
+    // cannone pesante
+    cannon() { tone({ f: 190, f2: 42, dur: 0.3, a: 0.4 }); noise({ dur: 0.16, a: 0.3, freq: 2400, freq2: 400 }); tone({ type: 'square', f: 900, f2: 140, dur: 0.12, a: 0.05, lp: 2500 }); },
+    // cannone a rotaia: schiocco metallico
+    rail() { noise({ dur: 0.09, a: 0.3, type: 'highpass', freq: 3500 }); tone({ type: 'sawtooth', f: 3200, f2: 90, dur: 0.22, a: 0.12, lp: 5000 }); tone({ type: 'triangle', f: 1900, dur: 0.5, a: 0.04, wet: true }); },
+    // superlaser
+    mega() { tone({ type: 'sawtooth', f: 110, f2: 82, dur: 0.85, a: 0.2, lp: 1800, wet: true }); tone({ type: 'square', f: 660, f2: 520, dur: 0.75, a: 0.05, det: 12, lp: 3000 }); noise({ dur: 0.8, a: 0.22, type: 'bandpass', freq: 1600, freq2: 700, Q: 0.8, wet: true }); tone({ f: 55, dur: 0.9, a: 0.4 }); },
+    // armi organiche degli alieni
+    acid() { tone({ f: 300, f2: 900, dur: 0.12, a: 0.12 }); noise({ dur: 0.3, a: 0.16, type: 'bandpass', freq: 900, freq2: 250, Q: 5 }); },
     // colpo a segno
     hit() {
       noise({ dur: 0.35, a: 0.45, freq: 1600, freq2: 300 });
