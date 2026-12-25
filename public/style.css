@@ -1316,12 +1316,12 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .bscene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bhud{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:18px;align-items:start;padding:14px 16px;pointer-events:none}
 .bvs{font:700 26px "Chakra Petch",sans-serif;color:#dfe7f7;letter-spacing:.1em;padding-top:14px;text-shadow:0 0 18px rgba(127,163,230,.9),0 2px 6px #000}
-.bplate{position:relative;display:flex;gap:12px;align-items:flex-start;max-width:400px;padding:9px 12px;border-radius:10px;background:linear-gradient(90deg,rgba(6,10,20,.86),rgba(6,10,20,.55));border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.bplate{position:relative;display:flex;gap:12px;align-items:flex-start;max-width:430px;padding:9px 12px;border-radius:10px;background:linear-gradient(90deg,rgba(6,10,20,.86),rgba(6,10,20,.55));border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
 .bplate.side-r{justify-self:end;flex-direction:row-reverse;text-align:right;background:linear-gradient(270deg,rgba(6,10,20,.86),rgba(6,10,20,.55))}
 .bplate.side-l{justify-self:start}
 .bplate .fpic,.bplate .fpic img,.bplate .fpic .pic{width:56px;height:56px;flex:none}
 .bplate .fpic .pic .ic{width:30px;height:30px}
-.bpt{flex:1;width:250px}
+.bpt{flex:1;width:300px}
 .bplate .fn{font-size:18px;line-height:1.15;margin:0;overflow-wrap:anywhere}
 .bplate .fo{font-size:13px}
 .bplate .hpbar{height:9px;margin-top:5px}
@@ -1361,7 +1361,9 @@ img.ilink:hover{filter:drop-shadow(0 0 6px var(--fc,#6fe3ff));text-decoration:no
 .cb-two .cstep{flex-wrap:nowrap}.cb-two .formula{flex:1}.cb-two .sl{min-width:0}
 .cb-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:8px}
 .cb-shots .shn{flex:1;min-width:120px}
+@media (min-width:761px){.cb-shots .cstep{flex-wrap:nowrap}}
 .cb-shots .shcalc{min-width:52px}
+.cstep.shot:not(.hit) .shmods{visibility:hidden}
 .shmods{display:inline-flex;gap:6px;flex-wrap:wrap}
 .evm.combat .ev-foot{position:sticky;bottom:0;z-index:3;margin-top:12px;padding:12px 22px;background:color-mix(in srgb,var(--panel) 94%,transparent);border-top:1px solid var(--line)}
 @media (max-width:760px){

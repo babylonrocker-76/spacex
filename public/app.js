@@ -2050,7 +2050,10 @@
     const title = sq ? (ev.role === 'def' ? 'Una squadra nemica ti attacca!' : 'La squadra apre il fuoco…') : ev.role === 'def' ? 'Sei sotto attacco!' : 'Combattimento in corso…';
     const mod = m => `<span class="cmod ${m.n === 'Colpo critico' ? 'crit' : 'eva'}">${esc(m.n)}${sq ? '' : ': ' + esc(m.t)}</span>`;
     const retHead = `<span class="sl">${G.icon('def')} Contrattacco</span>`;
-    const ret = `<div class="cstep ret" data-st="ret">${retHead}${ev.ret ? `<span class="formula">${esc(ev.def.name)} risponde al fuoco${ev.retTo ? ` su <b>${esc(ev.retTo.name)}</b>` : ''}</span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="formula">nessuno${ev.defAfter.dead ? ': il bersaglio è stato abbattuto' : ''}</span>`}</div>`;
+    // chi risponde davvero: il bersaglio, le difese del suo pianeta o entrambi
+    const guns = ev.scene && ev.scene.gunsR && ev.scene.gunsR.ret ? ev.scene.gunsR : null, both = guns && !ev.defAfter.dead && ev.ret > guns.ret;
+    const who = !guns ? `${esc(ev.def.name)} risponde` : both ? `${esc(ev.def.name)} e le difese di ${esc(guns.name)} rispondono` : `Le difese di ${esc(guns.name)} rispondono`;
+    const ret = `<div class="cstep ret" data-st="ret">${retHead}${ev.ret ? `<span class="formula">${who} al fuoco${ev.retTo ? ` su <b>${esc(ev.retTo.name)}</b>` : ''}</span><span class="bigdmg sm">${ev.ret}</span><small>danni</small>` : ev.retBlocked ? `<span class="formula">bloccato (sarebbe stato ${ev.retBlocked})</span>` : `<span class="formula">nessuno${ev.defAfter.dead ? ': il bersaglio è stato abbattuto' : ''}</span>`}</div>`;
     const members = sq ? `<div class="sqmembers" style="--c:${attCol}">${ev.att.members.map(m => `<div class="sqm" id="sm${m.id}"><span class="stamp"></span><img src="${G.shipURL({ type: m.type }, attCol)}" alt=""><div><b>${esc(m.name)}</b>${hullBar(m)}<small><span class="hpv">${m.hp}</span> / ${m.max}</small></div></div>`).join('')}</div>` : '';
     const steps = sq ? `
         <div class="cstep" data-st="def" style="--c:${defCol}"><span class="sl">${G.icon('def')} Difesa</span>${chips(ev.shots[0].roll.dBase, ev.shots[0].roll.dBon)}<span class="formula">+ un dado per ogni colpo</span></div>
@@ -2184,7 +2187,7 @@
       box.classList.add('done'); $('#cbEnd').classList.add('on');
       const sk = $('#evtSkip'); if (sk) sk.classList.add('hidden');
       const nx = $('#evtNext') || $('#evtClose'); if (nx) { nx.disabled = false; nx.focus({ preventScroll: true }); }
-      if (live) { await new Promise(r => setTimeout(r, run.skip ? 100 : 1500)); if (alive()) $('#cbEnd').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      if (live) { await new Promise(r => setTimeout(r, run.skip ? 100 : 1500)); if (alive() && innerHeight > 700 && box.querySelector('.ev-loot')) $('#cbEnd').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     } catch (e) { if (e !== stop) throw e; } finally {
       if (live && window.Music) setTimeout(() => { if (!ui.cbRun || ui.cbRun === run) Music.battle(false); }, 1800);
     }

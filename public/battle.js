@@ -154,13 +154,13 @@
         const seat = (e, a, s) => { const an = m < 0 ? -Math.PI - a : a; Object.assign(e, { x: P.x + Math.cos(an) * P.r, y: P.y + Math.sin(an) * P.r, ang: an + Math.PI / 2, sc: s, len: 230 * s }); };
         if (this.right[0].fort) seat(this.right[0], -2.2, 1.22); else if (this.base) seat(this.base, -2.13, 0.5);
       }
-      const y1 = orbit ? 0.72 : 0.9;
+      const y1 = orbit ? 0.77 : 0.9;
       for (const s of ['l', 'r']) {
         const g = this.ents.filter(e => e.side === s && !e.fort); if (!g.length) continue;
         const n = g.length, base = [1.3, 1.04, 0.92, 0.8, 0.72, 0.64][Math.min(n, 6) - 1] * Math.min(1, H / 430) * (W < 1000 ? 0.86 : 1);
         for (const e of g) { const sp = Ships.spec(e.x0); e.len = Math.min(sp.size * base * (e.role === 'escort' ? 0.78 : 1), W * 0.36, H * 0.8); e.wpn = sp.wpn; e.half = sp.half; }
         const lead = g.slice().sort((a, b) => (b.role === 'main') - (a.role === 'main') || b.len - a.len);
-        lead.forEach((e, i) => { const r = Math.ceil(i / 2), u = i % 2 ? -1 : 1; e.y = H * (0.57 * (orbit ? 0.84 : 1)) + u * r * H * 0.2; e.x = W * (n > 1 ? 0.31 : 0.26) - r * W * 0.085; });
+        lead.forEach((e, i) => { const r = Math.ceil(i / 2), u = i % 2 ? -1 : 1; e.y = H * (orbit ? 0.52 : 0.57) + u * r * H * 0.2; e.x = W * (n > 1 ? 0.31 : 0.26) - r * W * 0.085; });
         const hw = e => e.len * 0.42, bx0 = W * 0.02, bx1 = W * 0.47, by0 = H * (n > 1 ? 0.31 : 0.26), by1 = H * y1;
         for (let k = 0; k < 90; k++) {
           for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = lead[i], b = lead[j], dx = b.x - a.x, dy = b.y - a.y || 0.1, d = Math.hypot(dx, dy) || 1, need = (hw(a) + hw(b)) * 0.92; if (d < need) { const f = (need - d) / d * 0.3; a.x -= dx * f * 0.6; a.y -= dy * f; b.x += dx * f * 0.6; b.y += dy * f; } }
@@ -315,10 +315,10 @@
       for (let i = 0; i < 4; i++) this.after(i * 0.08, () => { const m = this.muzzle(F, i), a = this.aim(T); F.rec += 0.25; this.part({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.15, s0: 26, s1: 5, kind: 'glow', col }); this.shots.push({ x0: m.x, y0: m.y, x: m.x, y: m.y, x1: a.x, y1: a.y, cx: (m.x + a.x) / 2, cy: (m.y + a.y) / 2, d: 0.26, t: 0, w: F.fort ? 7 : 4.5, col, kind: 'bolt', hit: (x, y) => { this.sparks(x, y, 8, '#ffe0a8', 260); this.blast(x, y, 8, '#ff9a3c', true); T.fl = 0.7; } }); });
     }
     big(T, o) {
-      const p = this.core(T), ty = clamp(p.y - T.len * 0.1, this.H * 0.44, this.H * 0.8);
-      sfx(o.kill ? 'boom' : 'hit');
-      if (o.crit) { if (!this.calm) this.slow = 0.5; this.bright(0.55); this.jolt(12); this.zoom = 1; this.ring(p.x, p.y, 260, '#ffd77a', 0.8, 7); this.blast(p.x, p.y, 34, '#ffc23d'); this.text(p.x, ty - 54, 'COLPO CRITICO', '#ffd77a', 30, 1.6); sfx('crit'); }
-      if (o.evade) this.text(p.x, ty - 46, 'EVASIONE', '#9be7ff', 28, 1.5);
+      const p = this.core(T), ty = clamp(p.y - T.len * 0.1, this.H * 0.42, this.H * 0.72);
+      this.texts = []; sfx(o.kill ? 'boom' : 'hit');
+      if (o.crit) { if (!this.calm) this.slow = 0.5; this.bright(0.55); this.jolt(12); this.zoom = 1; this.ring(p.x, p.y, 260, '#ffd77a', 0.8, 7); this.blast(p.x, p.y, 34, '#ffc23d'); this.text(p.x, ty + 50, 'COLPO CRITICO', '#ffd77a', 30, 1.6); sfx('crit'); }
+      if (o.evade) this.text(p.x, ty + 46, 'EVASIONE', '#9be7ff', 28, 1.5);
       if (o.dmg) this.text(p.x, ty, '−' + o.dmg, o.evade ? '#cfe9ff' : '#ff6b77', 40 + Math.min(34, o.dmg * 2), 1.5);
     }
     kill(T) {
