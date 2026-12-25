@@ -123,12 +123,15 @@ function aiWants(g, ai, o) {
   const myMil = military(g, ai) + 1, hisMil = military(g, o.from);
   const myScore = score(g, ai) + 1, hisScore = score(g, o.from);
   const r = Math.random();
+  const smart = df !== 'easy', memo = g.players[ai].dipMemo = g.players[ai].dipMemo || {}, m = memo[o.from] = memo[o.from] || {};
   if (o.kind === 'trade') {
     const pay = resVal(o.get), gain = resVal(o.give);
     if (!R.canAfford(g.players[ai].res, o.get)) return [false, 'Non ha abbastanza risorse.'];
     if (!pay) return [true];
     if (!gain) {
+      if (smart && g.turn < (m.tribute || 0)) return [false, 'Ha già pagato un tributo di recente.'];
       const ok = hisMil > myMil * (st === 'conquer' ? 2.2 : 1.5) && pay <= 40 + g.turn;
+      if (ok) m.tribute = g.turn + 10;
       return [ok, 'Non si lascia intimidire.'];
     }
     let th = st === 'trade' ? 0.95 : st === 'conquer' ? 1.3 : 1.12;
@@ -138,14 +141,38 @@ function aiWants(g, ai, o) {
   }
   const bonus = { trade: 0.3, science: 0.2, expand: 0.1, balanced: 0, conquer: -0.35 }[st] || 0;
   const dfb = df === 'easy' ? 0.25 : df === 'hard' ? -0.15 : 0;
-  if (o.kind === 'truce') {
-    const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
-    return [r < p, 'Per ora preferisce tenersi le mani libere.'];
+  if (smart) {
+    // normale e difficile: niente insistenza, niente pace con chi sta per vincere o con chi stanno battendo
+    if (g.turn < (m.no || 0)) return [false, 'Ha già risposto di no: non cambierà idea per qualche turno.'];
+    const no = why => { m.no = g.turn + 5; return [false, why]; };
+    const annihil = g.opts && g.opts.victory === 'annihil';
+    if (!annihil && hisScore > D.WIN_SCORE * 0.6 && hisScore >= myScore) return no('Sei troppo vicino alla vittoria: preferisce fermarti.');
+    if (Object.values(g.hexes).some(h => h.obj && h.obj.col && h.obj.owner === o.from && h.obj.col.inv && h.obj.col.inv.s === ai)) return no('Le sue truppe stanno già combattendo su una tua colonia.');
+    if (o.kind === 'truce' && g.turn < (m.truce || 0)) return no('Vi siete appena accordati: un\'altra tregua così presto non le interessa.');
+    if (o.kind === 'truce' && df === 'hard' && g.turn > 8 && myMil > hisMil * 1.3) return no('Si sente più forte: non ha motivo di fermarsi.');
+    if (o.kind === 'alliance' && closesGame(g, ai, o.from)) return no('L\'alleanza chiuderebbe la partita: vuole vincere da sola.');
+    const [ok, why] = aiMood();
+    if (!ok) return no(why);
+    if (o.kind === 'truce') m.truce = g.turn + D.TRUCE_TURNS + 8;
+    return [true];
   }
-  const rel = (g.dip || {})[pairKey(ai, o.from)];
-  if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
-  const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
-  return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
+  return aiMood();
+  function aiMood() {
+    if (o.kind === 'truce') {
+      const p = 0.45 + bonus + dfb + (hisMil > myMil * 1.2 ? 0.25 : hisMil < myMil * 0.6 ? -0.2 : 0) + (hisScore > myScore * 1.4 ? -0.2 : 0);
+      return [r < p, 'Per ora preferisce tenersi le mani libere.'];
+    }
+    const rel = (g.dip || {})[pairKey(ai, o.from)];
+    if (!rel || rel.st !== 'truce' || g.turn - rel.since < 2) return [false, 'Prima di un\'alleanza vuole una tregua di almeno 2 turni.'];
+    const p = 0.35 + bonus + dfb + (hisScore > myScore * 1.3 ? -0.4 : 0);
+    return [r < p, 'Non si fida abbastanza per un\'alleanza.'];
+  }
+}
+// annientamento: con questa alleanza sarebbero tutti alleati e la partita finirebbe
+function closesGame(g, a, b) {
+  if (!g.opts || g.opts.victory !== 'annihil') return false;
+  const alive = g.players.map((p, i) => i).filter(i => g.players[i].alive);
+  return alive.every(x => alive.every(y => allied(g, x, y) || pairKey(x, y) === pairKey(a, b)));
 }
 function aiAnswer(g, o) {
   const [ok, why] = aiWants(g, o.to, o);
@@ -165,7 +192,7 @@ function aiDiplomacy(g, s) {
   // tregua lunga: propone un'alleanza
   for (const t of others) {
     const r = (g.dip || {})[pairKey(s, t)];
-    if (r && r.st === 'truce' && g.turn - r.since >= 4 && st !== 'conquer' && Math.random() < (st === 'trade' ? 0.5 : 0.2)) return propose(t, 'alliance');
+    if (r && r.st === 'truce' && g.turn - r.since >= 4 && st !== 'conquer' && (seat.diff === 'easy' || !closesGame(g, s, t)) && Math.random() < (st === 'trade' ? 0.5 : 0.2)) return propose(t, 'alliance');
   }
   // scambio: offre ciò che abbonda per ciò che manca
   if (st === 'trade' || Math.random() < 0.25) {
@@ -179,7 +206,7 @@ function aiDiplomacy(g, s) {
     }
   }
   // una tregua con chi non ha accordi, ogni tanto
-  if (st !== 'conquer' && Math.random() < 0.12) {
+  if (st !== 'conquer' && Math.random() < (seat.diff === 'hard' ? 0.05 : 0.12)) {
     const t = others.filter(i => relOf(g, s, i) === 'neutral')[0];
     if (t !== undefined) return propose(t, 'truce');
   }
@@ -382,6 +409,7 @@ function newGame(code) {
 }
 
 function log(g, msg, seat) {
+  if (g._quiet) return; // azioni di routine dell'IA
   g.log.push({ t: g.turn, msg, s: seat === undefined ? null : seat });
   if (g.log.length > 200) g.log.splice(0, g.log.length - 200);
 }
@@ -2238,7 +2266,13 @@ function moveToward(g, u, target) {
   if (best) { u.mp -= bc; u.q = best[0]; u.r = best[1]; }
 }
 
+// livello facile: IA semplice; normale e difficile usano server/ai.js
 function aiTurn(g, s) {
+  if ((g.seats[s].diff || 'normal') === 'easy') return aiTurnEasy(g, s);
+  aiDiplomacy(g, s);
+  return AI.aiTurn(g, s);
+}
+function aiTurnEasy(g, s) {
   const pl = g.players[s];
   const fac = R.faction(pl);
   const hexes = Object.values(g.hexes);
@@ -2525,5 +2559,7 @@ function viewFor(g, s) {
   const gev = (g.gev || []).map(e => ({ ...e }));
   return { ...base, turn: g.turn, cur: g.cur, hexes, units, players, log: g.log.slice(-60), winner: g.winner, dip, offers, gev, gevHist: g.gevHist || [] };
 }
+
+const AI = require('./ai.js')({ D, R, act, foe, allied, score, visibleSet, playerTotals, defenseOf, hostileTargets, garrisonOf, landingError, invasionForecast, breachOf, garrisonCap, planetGuns, hasMod, modFx, colStats, hasShipOrQueued });
 
 module.exports = { newGame, startGame, act, viewFor, reachable, D, R, endTurn, aiTurn, aiGround, invasionForecast, landingError, orbitControl, garrisonOf, log, startGalEvent, relOf, foe, diplo };
