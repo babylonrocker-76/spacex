@@ -4,7 +4,7 @@
 
 Quattro agenzie spaziali si contendono un settore di galassia sconosciuto. Si esplora, si fondano colonie e si costruisce sulla superficie dei pianeti. Le flotte combattono contro alieni, nativi e rivali, e le carte danno azioni speciali. Vince chi per primo arriva a **180 punti dominio**.
 
-> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 2.9. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
+> Le tabelle di questo manuale sono generate dai dati del gioco (`shared/data.js`) della versione 3.1. Se modifichi i dati per il bilanciamento, i valori in partita possono cambiare.
 
 ## Indice
 
@@ -264,7 +264,7 @@ La nebbia di guerra nasconde ciò che le tue navi e colonie non vedono. Antenne,
 | **Nave colonia** | 6 | 0 | 0 | 2 | 2 | 55 Crediti, 40 Metalli, 20 Cibo, 10 Acqua | Fonda una colonia su un pianeta o satellite libero. |
 | **Incrociatore** | 12 | 4 | 2 | 3 | 2 | 35 Crediti, 35 Metalli, 10 Energia | Nave da guerra: attacca alieni, nativi e nemici. |
 | **Cargo minerario** | 6 | 0 | 1 | 3 | 2 | 25 Crediti, 20 Metalli | In modalità estrazione su un campo di asteroidi estrae da solo, a ogni turno, 4 + 2 per densità metalli e 1 terra rara. |
-| **Fanteria da sbarco** | 6 | 0 | 1 | 3 | 1 | 16 Crediti, 8 Metalli, 6 Cibo | Truppe d'assalto in capsule da sbarco: invadono i pianeti nemici. |
+| **Fanteria da sbarco** | 6 | 0 | 1 | 3 | 1 | 16 Crediti, 8 Metalli, 6 Cibo | Truppe d'assalto in capsule da sbarco: occupano i pianeti nemici e presidiano i tuoi. |
 
 Queste sono le navi dello spazioporto di livello I. Con lo spazioporto di livello II e III si sbloccano altre 13 navi da guerra, civili e industriali e la super nave: sono descritte nel capitolo 16.
 
@@ -488,9 +488,9 @@ Dal pulsante **Ricerca** si apre l'**albero tecnologico**: le ricerche sono disp
 | **Campi di forza** | 3 | 60 | Metallurgia delle terre rare | Scudo planetario |
 | **Comunicazione quantica** | 3 | 70 | Radioastronomia, Metallurgia delle terre rare | Ripetitore quantico |
 | **Fusione nucleare** | 3 | 80 | Ingegneria geotermica, Metallurgia delle terre rare | Reattore a fusione |
-| **Difesa planetaria** | 2 | 30 | Industria pesante | Batteria antinave, Bunker corazzato, Caserma, Fanteria da sbarco e mezzi corazzati (con la caserma) |
+| **Difesa planetaria** | 2 | 30 | Industria pesante | Batteria antinave, Bunker corazzato, Caserma, Fanteria da sbarco e mezzi corazzati (con la caserma), Genieri d'assalto (caserma di livello II), Esoscheletri |
 | **Balistica orbitale** | 3 | 50 | Difesa planetaria, Metallurgia delle terre rare | Silo missilistico orbitale |
-| **Robotica da combattimento** | 3 | 60 | Automazione, Difesa planetaria | Mech da battaglia, Mech Titano (spazioporto e caserma di livello III) |
+| **Robotica da combattimento** | 3 | 60 | Automazione, Difesa planetaria | Mech da battaglia e Mech Sentinella (caserma di livello II), Mech Titano (spazioporto e caserma di livello III), Cannoni a rotaia |
 | **Armi ioniche** | 4 | 75 | Campi di forza, Balistica orbitale | Cannone ionico |
 | **Ingegneria delle megastrutture** | 3 | 70 | Automazione | Livello 3 degli edifici avanzati, Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere |
 | **Fisica quantistica avanzata** | 4 | 80 | Comunicazione quantica | Centro di ricerca quantistica |
@@ -519,6 +519,8 @@ In una colonia con **Spazioporto** puoi:
 | **Bombe orbitali** | Balistica orbitale | 18 Crediti, 16 Metalli | +3 danni contro colonie, nidi e nativi. |
 | **Missili penetranti** | Balistica orbitale | 22 Crediti, 18 Metalli, 3 Terre rare | Ignorano le difese della colonia nel tiro di difesa. |
 | **Testate EMP** | Armi ioniche | 24 Crediti, 20 Metalli, 4 Terre rare | La colonia colpita non risponde al fuoco. |
+| **Esoscheletri potenziati** | Difesa planetaria | 16 Crediti, 14 Metalli | +2 forza a terra. Solo per le forze di terra. |
+| **Cannoni a rotaia** | Robotica da combattimento | 28 Crediti, 26 Metalli, 4 Terre rare | +4 forza a terra. Solo per i mech. |
 
 ### Schede di dettaglio
 
@@ -549,10 +551,12 @@ Ogni nave del cantiere ha un piccolo pulsante **i** (oppure clicca il nome o l'i
 | **Arca coloniale** | civile | livello III | 3 | 14 | 0 | 2 | 2 | 60 Crediti, 50 Metalli, 25 Cibo, 15 Acqua | Fonda una colonia già avviata: campo solare e serra pronti e più zone esplorate. |
 | **Nave cantiere** | industriale | livello III | 3 | 14 | 0 | 2 | 2 | 50 Crediti, 50 Metalli | Ferma su una tua colonia le dà un cantiere in più (fino a 5). |
 | **Distruttore Iperstellare** | super nave | livello III + «Motore iperspaziale» | 8 | 60 | 12 | 6 | 3 | 300 Crediti, 300 Metalli, 60 Terre rare, 120 Energia, 80 Scienza | unica · La super nave: disintegra una luna, rade al suolo un pianeta con un bombardamento atomico e salta ovunque con il motore iperspaziale. |
-| **Monitore d'assedio** | guerra | livello III + «Balistica orbitale» | 4 | 18 | 6 | 3 | 2 | 60 Crediti, 56 Metalli, 6 Terre rare | Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione appoggiata dall'orbita. |
-| **Fanteria da sbarco** | forze di terra | livello I + caserma I | 1 | 6 | 0 | 1 | 3 | 16 Crediti, 8 Metalli, 6 Cibo | forza d'invasione 4 · Truppe d'assalto in capsule da sbarco: invadono i pianeti nemici. |
+| **Monitore d'assedio** | guerra | livello III + «Balistica orbitale» | 4 | 18 | 6 | 3 | 2 | 60 Crediti, 56 Metalli, 6 Terre rare | Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni battaglia di terra appoggiata dall'orbita. |
+| **Fanteria da sbarco** | forze di terra | livello I + caserma I | 1 | 6 | 0 | 1 | 3 | 16 Crediti, 8 Metalli, 6 Cibo | forza d'invasione 4 · Truppe d'assalto in capsule da sbarco: occupano i pianeti nemici e presidiano i tuoi. |
+| **Genieri d'assalto** | forze di terra | livello I + caserma II | 1 | 5 | 0 | 1 | 3 | 22 Crediti, 14 Metalli, 1 Terre rare | forza d'invasione 2 · Ogni squadra annulla fino a 4 punti di bunker e caserme nemiche. |
 | **Mezzi corazzati da sbarco** | forze di terra | livello II + caserma I | 2 | 10 | 0 | 2 | 3 | 26 Crediti, 22 Metalli | forza d'invasione 7 · Carri armati calati dall'orbita: sfondano le guarnigioni. |
 | **Mech da battaglia** | forze di terra | livello II + «Robotica da combattimento» + caserma II | 3 | 14 | 2 | 3 | 3 | 40 Crediti, 36 Metalli, 4 Terre rare | forza d'invasione 9, supporto +2 · Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui. |
+| **Mech Sentinella** | forze di terra | livello II + «Robotica da combattimento» + caserma II | 2 | 16 | 0 | 4 | 2 | 36 Crediti, 40 Metalli, 3 Terre rare | forza d'invasione 5, 11 in difesa · Mech da presidio per le tue colonie. |
 | **Mech Titano** | forze di terra | livello III + «Robotica da combattimento» + caserma III | 4 | 24 | 4 | 4 | 2 | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia | forza d'invasione 16, supporto +3 · Colosso d'assalto: forza 16 e +3 a ogni altra truppa sbarcata. |
 | **Ares Omega** | arma segreta | livello III | 10 | 75 | 14 | 7 | 5 | 420 Crediti, 380 Metalli, 80 Terre rare, 160 Energia, 120 Scienza | unica · Arma segreta di SpaceX: nave d'assalto riutilizzabile velocissima che scatena una pioggia di proiettili cinetici dall'orbita. |
 | **Lancia di Prometeo** | arma segreta | livello III | 10 | 70 | 15 | 7 | 3 | 400 Crediti, 360 Metalli, 90 Terre rare, 180 Energia, 160 Scienza | unica · Arma segreta della NASA: un osservatorio armato con un raggio a fusione che colpisce a 4 esagoni e vede mezza galassia. |
@@ -568,7 +572,7 @@ Le capacità speciali:
 - **Collettore di nebulosa:** fermo in una nebulosa vuota premi «Avvia la raccolta»: +5 energia e +2 scienza a turno, senza esaurirla.
 - **Arca coloniale:** fonda una colonia come la nave colonia, ma con campo solare e serra già costruiti e tutte le zone entro 2 passi esplorate.
 - **Nave cantiere:** ferma su una tua colonia le dà un cantiere in più (fino a 5).
-- Tutte le navi da guerra possono **conquistare** una colonia nemica.
+- Le navi da guerra conquistano il **dominio dell'orbita**, ma non i pianeti: per quelli servono le truppe (capitolo 20).
 
 ![Spazioporto di livello II](docs/screenshots/17-spazioporto.jpg)
 
@@ -612,7 +616,7 @@ Ogni fazione ha un'**arma segreta finale**, unica e riservata a lei: nello spazi
 | **Drago di Giada** | Agenzia Spaziale Cinese | 85 | 13 | 8 | 3 | 4 | 400 Crediti, 400 Metalli, 70 Terre rare, 150 Energia, 120 Scienza | **Grande Muraglia stellare**: Ripara del tutto le tue navi e le tue colonie entro 3 esagoni e per 2 turni dà alle colonie +5 difesa e +6 guarnigione. | su di sé, raggio 3 | 3 turni |
 
 - Le capacità si usano dal riquadro «Arma segreta» nel pannello della nave. Pioggia orbitale, Raggio di Prometeo e Zar Bomba contano come l'attacco del turno.
-- La **Pioggia orbitale** lascia le colonie con almeno 1 punto di integrità: per prenderle servono poi un attacco o un'invasione.
+- La **Pioggia orbitale** lascia le colonie con almeno 1 punto di integrità: per prenderle servono poi le truppe da sbarco.
 - La **Zar Bomba** colpisce il settore bersaglio e i 6 attorno: ogni colonia nemica perde tutti gli edifici tranne il modulo di comando.
 - Il **Drago di Giada** ripara anche, a ogni turno, le tue navi nel suo settore e in quelli vicini.
 - Anche l'intelligenza artificiale prepara la sua arma segreta nelle partite lunghe e la usa appena ha un bersaglio.
@@ -702,7 +706,7 @@ Si ottengono dai relitti, dalle rovine aliene, distruggendo i nidi o dal **labor
 | **Fonderia orbitale** | Comune | +5 metalli a turno. |
 | **Borsa galattica** | Comune | +6 crediti a turno. |
 | **Reattore a punto zero** | Leggendaria | +15 energia a turno, senza consumi. |
-| **Scudo temporale** | Leggendaria | La colonia non può essere distrutta né conquistata: l'integrità non scende sotto 1. |
+| **Scudo temporale** | Leggendaria | Gli alieni non possono distruggere la colonia e le truppe nemiche ne prendono il controllo a metà velocità. |
 
 #### Dottrina
 
@@ -735,7 +739,14 @@ Alcuni pianeti sono abitati da **nativi** ostili (difesa 2). Per colonizzare que
 
 ## 20. Conquista, assedio e invasione
 
-Una nave da guerra (o una squadra armata) che porta a zero l'integrità di una colonia nemica la **conquista** con tutti i suoi edifici. Torrette, scudi e il protocollo Cupola difensiva rendono le colonie molto più difficili da prendere. La Russia ha +50% di difesa delle colonie.
+Le navi **da sole non conquistano un pianeta**: possono sconfiggere la flotta in orbita e abbattere le difese (l'integrità non scende sotto 1), ma per prenderlo servono le truppe. I passi sono quattro, e il pannello di ogni colonia nemica mostra a che punto sei:
+
+1. **Dominio dell'orbita:** nessuna nave nemica sopra il pianeta e almeno una tua nave da guerra sul posto.
+2. **Difese abbattute:** l'integrità della colonia dev'essere scesa a metà o meno.
+3. **Sbarco:** porta le truppe nella stessa orbita e premi «Sbarca».
+4. **Controllo del pianeta:** la battaglia di terra dura più turni; al 100% la colonia è tua con tutti i suoi edifici.
+
+Gli alieni, se azzerano l'integrità di una colonia, la radono al suolo. La Russia ha +50% di difesa delle colonie.
 
 ### Difese planetarie
 
@@ -744,14 +755,14 @@ Una nave da guerra (o una squadra armata) che porta a zero l'integrità di una c
 Le ricerche **Difesa planetaria**, **Balistica orbitale** e **Armi ioniche** sbloccano difese specializzate (valori completi nella tabella «Difesa» del capitolo 14):
 
 - **Batteria antinave:** difesa e soprattutto danni di contrattacco contro chi attacca la colonia.
-- **Bunker corazzato:** rinforza la guarnigione contro le invasioni e alza l'integrità massima.
-- **Caserma:** addestra le forze di terra e aggiunge guarnigione.
+- **Bunker corazzato:** rinforza la guarnigione contro gli sbarchi e alza l'integrità massima.
+- **Caserma:** addestra le forze di terra, aggiunge guarnigione, un posto di presidio per livello e la leva di fanteria.
 - **Silo missilistico orbitale:** all'inizio di ogni tuo turno colpisce da solo fino a due navi nemiche entro 1 esagono.
 - **Cannone ionico:** molta difesa e contrattacco; la nave colpita dal contrattacco perde tutto il movimento.
 
 ### Armi d'assedio
 
-- **Monitore d'assedio** (spazioporto III, «Balistica orbitale»): danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione che appoggia dall'orbita.
+- **Monitore d'assedio** (spazioporto III, «Balistica orbitale»): danni ×3 contro colonie, nidi e nativi e +3 a ogni battaglia di terra che appoggia dall'orbita.
 - **Bombe orbitali:** +3 danni contro colonie, nidi e nativi.
 - **Missili penetranti:** la colonia attaccata non somma la sua difesa al tiro.
 - **Testate EMP:** la colonia colpita non risponde al fuoco.
@@ -760,29 +771,69 @@ I tre potenziamenti si montano allo spazioporto (tabella del capitolo 16).
 
 ### Forze di terra e mech
 
-| Truppa | Forza | Supporto | Turni | Requisiti | Costo |
+| Truppa | Forza | Speciale | Turni | Requisiti | Costo |
 | --- | --- | --- | --- | --- | --- |
 | **Fanteria da sbarco** | 4 | — | 1 | spazioporto I, caserma I | 16 Crediti, 8 Metalli, 6 Cibo |
+| **Genieri d'assalto** | 2 | annullano fino a 4 punti di bunker e caserme | 1 | spazioporto I, caserma II | 22 Crediti, 14 Metalli, 1 Terre rare |
 | **Mezzi corazzati da sbarco** | 7 | — | 2 | spazioporto II, caserma I | 26 Crediti, 22 Metalli |
-| **Mech da battaglia** | 9 | +2 | 3 | spazioporto II, caserma II, «Robotica da combattimento» | 40 Crediti, 36 Metalli, 4 Terre rare |
-| **Mech Titano** | 16 | +3 | 4 | spazioporto III, caserma III, «Robotica da combattimento» | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia |
+| **Mech da battaglia** | 9 | +2 a ogni altra truppa | 3 | spazioporto II, caserma II, «Robotica da combattimento» | 40 Crediti, 36 Metalli, 4 Terre rare |
+| **Mech Sentinella** | 5 | forza 11 in difesa | 2 | spazioporto II, caserma II, «Robotica da combattimento» | 36 Crediti, 40 Metalli, 3 Terre rare |
+| **Mech Titano** | 16 | +3 a ogni altra truppa | 4 | spazioporto III, caserma III, «Robotica da combattimento» | 80 Crediti, 70 Metalli, 12 Terre rare, 20 Energia |
 
-![Invasione di terra](docs/screenshots/23-invasione-di-terra.jpg)
+- **Armi combinate:** +2 se schieri due specialità tra fanteria, corazzati e mech, +5 se le schieri tutte e tre.
+- **Mech davanti:** i danni colpiscono prima le unità più corazzate, quindi i mech proteggono la fanteria.
+- **Ferite:** un'unità danneggiata perde forza, fino a metà.
+- **Veterani:** ogni conquista, invasione respinta o vittoria sui nativi dà +1 forza alle truppe che hanno combattuto, fino a +3 (le stelle accanto al nome).
+- **Potenziamenti:** allo spazioporto si montano Esoscheletri (+2) e, sui mech, Cannoni a rotaia (+4).
 
-Le truppe hanno attacco nullo o basso nello spazio: servono a **invadere**. Portale in orbita su una colonia nemica o su un pianeta con nativi, dopo aver eliminato le navi nemiche armate in quell'esagono, e premi **Sbarca** nel riquadro «Invasione di terra». Sbarcano insieme tutte le truppe pronte nell'esagono.
+| Pianeta | Fanteria | Corazzati | Mech |
+| --- | --- | --- | --- |
+| Roccioso, Desertico | — | +25% | — |
+| Oceanico | — | −40% | — |
+| Ghiacciato | −20% | −20% | — |
+| Vulcanico, Luna ghiacciata | −20% | — | +20% |
+| Rigoglioso | +25% | −20% | — |
+| Gigante gassoso | — | −50% | −20% |
+| Luna rocciosa | — | — | +20% |
 
-- **Forza d'invasione** = somma delle forze + supporto dei mech (ogni mech dà il suo supporto per ogni altra truppa, fino a 3) + **appoggio dall'orbita** delle tue navi armate nell'esagono (un terzo del loro attacco più il bonus dei monitori, fino a +10) + un dado.
-- **Guarnigione** = 3 del modulo di comando + caserme e bunker + un quarto della difesa della colonia + la flotta nemica in orbita (fino a +6) + un dado. Una colonia danneggiata ha la guarnigione ridotta (fino a metà a integrità zero).
-- **Vittoria:** prendi la colonia con tutti i suoi edifici, senza doverla bombardare, e le truppe restano come presidio. Contro i nativi, il pianeta resta libero per una nave colonia.
-- **Sconfitta:** le truppe subiscono danni e possono essere distrutte.
+### La battaglia di terra
+
+![Sbarco](docs/screenshots/40-sbarco.jpg)
+
+Si combatte un round allo sbarco e uno all'inizio di ogni turno dell'invasore. Ogni round confronta:
+
+- **Invasori** = forza delle truppe + supporto dei mech + armi combinate + **appoggio dall'orbita** (un terzo dell'attacco delle tue navi armate lì sopra più il bonus dei monitori, fino a +8) + un dado.
+- **Guarnigione** = milizia dei coloni (4, +1 ogni 3 edifici, +4 sulla capitale) + caserme e bunker + un quarto della difesa della colonia + truppe di presidio + un dado. La milizia cala con l'integrità della colonia e man mano che il nemico avanza.
+
+A parità di totale il controllo cresce del 12%, più o meno 3 punti per ogni punto di differenza (da −25% a +40% per round). Entrambe le parti subiscono danni.
+
+![Battaglia di terra](docs/screenshots/23-invasione-di-terra.jpg)
+
+| Ordine | Effetto |
+| --- | --- |
+| **Assalto** | controllo +40%, perdite +50% |
+| **Avanzata** | normale |
+| **Trincea** | non avanza, perdite −60%: per aspettare rinforzi |
+
+Puoi mandare **rinforzi** (entrano in battaglia dal round successivo) o **ritirare** le truppe finché domini l'orbita. Mentre si combatte, la colonia non si ripara e le zone occupate non producono.
+
+**Come ci si difende:**
+
+- **Presidio:** ogni colonia ospita 2 truppe, più una per livello della caserma. Portale in orbita e premi «Schiera». Recuperano 2 punti a turno.
+- **Leva di fanteria:** con una caserma attiva, una volta per turno e anche sotto invasione, 24 Crediti, 12 Metalli e 8 Cibo per una fanteria subito schierata.
+- **Riprendi l'orbita:** senza navi da guerra sopra il pianeta gli invasori combattono al 70%, si logorano e non possono completare la conquista.
+
+Contro i **nativi** basta uno scontro solo e non serve il dominio dell'orbita. Se vinci, il pianeta resta libero per una nave colonia e le truppe sopravvivono.
 
 ### Navi in orbita
 
 Le navi armate ferme sopra un pianeta aiutano **senza consumare azioni né passi**:
 
 - quando una tua nave o squadra attacca una colonia, le altre tue navi nello stesso esagono aggiungono il loro fuoco (un terzo del loro attacco, fino a +10) e alzano il contrattacco che la colonia deve sostenere;
-- durante un'invasione danno l'appoggio dall'orbita;
-- sopra una tua colonia la difendono (fino a +5 difesa e fino a +6 alla guarnigione) e ricevono la **Copertura planetaria** (fino a +4 difesa).
+- durante una battaglia di terra danno l'appoggio dall'orbita (fino a +8);
+- sopra una tua colonia la difendono (fino a +5 difesa) e ricevono la **Copertura planetaria** (fino a +4 difesa).
+
+**Le difese del pianeta partecipano alle battaglie in orbita con il difensore.** Quando si combatte tra navi sopra una colonia, torrette, batterie, cannoni e scudi aggiungono fino a +6 ai tiri del proprietario e fino a 10 danni nel contrattacco, anche se la nave attaccata viene distrutta. Il loro contributo cala con l'integrità della colonia. Le Testate EMP annullano il contrattacco, il Cannone ionico blocca i motori di chi attacca.
 
 ## 21. Diplomazia
 
@@ -882,4 +933,5 @@ Tutti i suoni sono generati dal browser, senza file da scaricare, e le impostazi
 - **Difendi le colonie di confine** con torrette e scudi: una colonia conquistata passa al nemico con tutti i suoi punti.
 - **Parcheggia la flotta:** le navi ferme sopra una tua colonia la difendono senza spendere azioni, e quelle sopra una colonia nemica rinforzano ogni attacco e ogni sbarco.
 - **Ordina in anticipo:** le navi grandi richiedono molti turni di varo, quindi metti in coda le corazzate prima di averne bisogno.
-- **Invasione invece di assedio:** un Titano con fanteria e mezzi corazzati prende una colonia intatta, con tutti i suoi edifici, senza doverla bombardare.
+- **Prepara lo sbarco:** prima la flotta, poi le bombe fino a metà integrità, infine le truppe. Un Titano o un mech con fanteria e mezzi corazzati vale molto più della somma delle singole unità.
+- **Non lasciare sguarnita la capitale:** un paio di Mech Sentinella e un bunker costringono il nemico a portare un vero esercito.

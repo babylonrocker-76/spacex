@@ -343,6 +343,21 @@
         ctx.fillStyle = col; ctx.fillRect(-3, 0, 6, 1.6);
         ctx.restore();
       }
+    } else if (type === 'engineers') {
+      // modulo dei genieri: capsula con trivella
+      fl(-4, 11, 2, 4); fl(4, 11, 2, 4);
+      P([[-8, -3], [8, -3], [10, 9], [-10, 9]]);
+      ctx.fillStyle = '#ffc23d'; P([[-5, -3], [5, -3], [0, -17]]);
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -7); ctx.lineTo(4, -5); ctx.moveTo(-2, -11); ctx.lineTo(2.8, -9); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-8, 2, 16, 2.4);
+    } else if (type === 'sentinel') {
+      // mech da presidio: gambe larghe, scudo frontale e doppia torretta
+      ctx.lineWidth = 1.4;
+      P([[-5, 5], [-12, 13], [-7, 13], [0, 6], [7, 13], [12, 13], [5, 5]]);
+      P([[-6, -6], [6, -6], [6, 5], [-6, 5]]);
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.rect(-10, -15, 3, 10); ctx.rect(7, -15, 3, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; P([[-11, -3], [0, -7], [11, -3], [8, 7], [0, 10], [-8, 7]]);
+      ctx.fillStyle = alpha('#7ff0ff', 0.7 + 0.3 * Math.sin(t / 90)); ctx.fillRect(-2.5, -10, 5, 2);
     } else if (type === 'tanks') {
       // chiatta da sbarco con un carro armato sul ponte
       fl(-5, 11, 2, 4); fl(5, 11, 2, 4);
