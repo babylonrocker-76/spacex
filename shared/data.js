@@ -159,8 +159,8 @@
     qlab: { n: 'Centro di ricerca quantistica', cat: 'Ricerca', cost: { cr: 40, met: 50, rare: 12 }, prod: { sci: 5 }, up: 4, fl: true, lv: 3, d: 'Calcolo quantistico per la fisica avanzata. Serve alla costruzione del Distruttore Iperstellare.' },
     alab: { n: 'Centro di ricerca atomica', cat: 'Ricerca', cost: { cr: 40, met: 60, rare: 10 }, prod: { sci: 3, en: 6 }, up: 2, lv: 3, d: 'Reattori sperimentali e testate atomiche. Serve alla costruzione del Distruttore Iperstellare.' },
     flak: { n: 'Batteria antinave', cat: 'Difesa', cost: { cr: 14, met: 24 }, def: 3, ret: 3, up: 1, fl: true, lv: 3, d: '+3 difesa e +3 danni di contrattacco contro le navi che attaccano la colonia.' },
-    bunker: { n: 'Bunker corazzato', cat: 'Difesa', cost: { cr: 16, met: 30 }, gdef: 4, hpb: 8, up: 1, lv: 3, d: '+4 alla guarnigione contro le invasioni di terra e +8 integrità massima.' },
-    barracks: { n: 'Caserma', cat: 'Difesa', cost: { cr: 14, met: 20, food: 4 }, gdef: 2, up: 1, lv: 3, d: 'Addestra le truppe da sbarco e i mech (con uno spazioporto). +2 alla guarnigione.' },
+    bunker: { n: 'Bunker corazzato', cat: 'Difesa', cost: { cr: 16, met: 30 }, gdef: 4, hpb: 8, up: 1, lv: 3, d: '+4 alla guarnigione contro gli sbarchi nemici e +8 integrità massima.' },
+    barracks: { n: 'Caserma', cat: 'Difesa', cost: { cr: 14, met: 20, food: 4 }, gdef: 2, up: 1, lv: 3, d: 'Addestra le truppe da sbarco e i mech (con uno spazioporto), permette la leva di fanteria e ospita una truppa di presidio in più per livello. +2 alla guarnigione.' },
     silo: { n: 'Silo missilistico orbitale', cat: 'Difesa', cost: { cr: 28, met: 36, rare: 4 }, def: 2, silo: 4, up: 2, lv: 3, d: 'A ogni tuo turno lancia missili: 4 danni a due navi nemiche entro 1 esagono dalla colonia.' },
     ion: { n: 'Cannone ionico', cat: 'Difesa', cost: { cr: 30, met: 40, rare: 6 }, def: 6, ret: 4, ion: true, up: 3, fl: true, lv: 3, d: '+6 difesa, +4 contrattacco; la nave colpita dal contrattacco resta senza movimento.' },
     shield: { n: 'Scudo planetario', cat: 'Difesa', cost: { cr: 24, met: 39, rare: 5 }, def: 10, up: 4, fl: true, lv: 3, d: '+10 difesa.' },
@@ -181,9 +181,9 @@
     campi: { n: 'Campi di forza', cost: 60, req: ['raffinazione'], unlocks: ['shield'], d: 'Scudi planetari contro alieni e nemici.' },
     quantica: { n: 'Comunicazione quantica', cost: 70, req: ['comunicazioni', 'raffinazione'], unlocks: ['relay'], d: 'Ripetitori istantanei tra le colonie.' },
     fusione: { n: 'Fusione nucleare', cost: 80, req: ['geotermia', 'raffinazione'], unlocks: ['fusion'], d: 'Energia quasi illimitata.' },
-    difesaplan: { n: 'Difesa planetaria', cost: 30, req: ['industria'], unlocks: ['flak', 'bunker', 'barracks'], extra: ['Fanteria da sbarco e mezzi corazzati (con la caserma)'], d: 'Batterie, bunker e caserme: tieni il tuo pianeta.' },
+    difesaplan: { n: 'Difesa planetaria', cost: 30, req: ['industria'], unlocks: ['flak', 'bunker', 'barracks'], extra: ['Fanteria da sbarco e mezzi corazzati (con la caserma)', 'Genieri d\'assalto (caserma di livello II)', 'Esoscheletri per le truppe'], d: 'Batterie, bunker e caserme: tieni il tuo pianeta.' },
     balistica: { n: 'Balistica orbitale', cost: 50, req: ['difesaplan', 'raffinazione'], unlocks: ['silo'], d: 'Missili superficie-orbita e armi per colpire i pianeti.' },
-    robotica: { n: 'Robotica da combattimento', cost: 60, req: ['automazione', 'difesaplan'], unlocks: [], extra: ['Mech da battaglia', 'Mech Titano (spazioporto e caserma di livello III)'], d: 'Robot da battaglia a supporto delle truppe.' },
+    robotica: { n: 'Robotica da combattimento', cost: 60, req: ['automazione', 'difesaplan'], unlocks: [], extra: ['Mech da battaglia e Mech Sentinella (caserma di livello II)', 'Mech Titano (spazioporto e caserma di livello III)', 'Cannoni a rotaia per i mech'], d: 'Robot da battaglia a supporto delle truppe.' },
     ionica: { n: 'Armi ioniche', cost: 75, req: ['campi', 'balistica'], unlocks: ['ion'], d: 'Cannoni che friggono i motori delle navi nemiche.' },
     megastrutture: { n: 'Ingegneria delle megastrutture', cost: 70, req: ['automazione'], unlocks: [], extra: ['Livello 3 degli edifici avanzati', 'Spazioporto di livello 3: corazzate, cacciatorpediniere, Sfera Nera, Arca coloniale, Nave cantiere'], d: 'Strutture colossali: porta gli edifici avanzati al livello 3.' },
     fisicaq: { n: 'Fisica quantistica avanzata', cost: 80, req: ['quantica'], unlocks: ['qlab'], d: 'Entanglement su scala planetaria.' },
@@ -242,11 +242,13 @@
   // classi delle navi per lo spazioporto
   // forze di terra: gatk = forza d'invasione, sup = supporto alle altre truppe sbarcate
   Object.assign(D.SHIPS, {
-    monitor: { bt: 4, n: 'Monitore d\'assedio', hp: 18, atk: 6, def: 3, mp: 2, vis: 2, cost: { cr: 60, met: 56, rare: 6 }, port: 3, tech: 'balistica', siege: 3, orbit: 3, conquer: true, d: 'Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni invasione appoggiata dall\'orbita.' },
-    marines: { bt: 1, n: 'Fanteria da sbarco', hp: 6, atk: 0, def: 1, mp: 3, vis: 1, cost: { cr: 16, met: 8, food: 6 }, port: 1, req: { barracks: 1 }, gatk: 4, d: 'Truppe d\'assalto in capsule da sbarco: invadono i pianeti nemici.' },
-    tanks: { bt: 2, n: 'Mezzi corazzati da sbarco', hp: 10, atk: 0, def: 2, mp: 3, vis: 1, cost: { cr: 26, met: 22 }, port: 2, req: { barracks: 1 }, gatk: 7, d: 'Carri armati calati dall\'orbita: sfondano le guarnigioni.' },
-    mech: { bt: 3, n: 'Mech da battaglia', hp: 14, atk: 2, def: 3, mp: 3, vis: 2, cost: { cr: 40, met: 36, rare: 4 }, port: 2, tech: 'robotica', req: { barracks: 2 }, gatk: 9, sup: 2, d: 'Robot da battaglia: forza 9 e +2 a ogni altra truppa sbarcata con lui.' },
-    titan: { bt: 4, n: 'Mech Titano', hp: 24, atk: 4, def: 4, mp: 2, vis: 2, cost: { cr: 80, met: 70, rare: 12, en: 20 }, port: 3, tech: 'robotica', req: { barracks: 3 }, gatk: 16, sup: 3, d: 'Colosso d\'assalto: forza 16 e +3 a ogni altra truppa sbarcata.' },
+    monitor: { bt: 4, n: 'Monitore d\'assedio', hp: 18, atk: 6, def: 3, mp: 2, vis: 2, cost: { cr: 60, met: 56, rare: 6 }, port: 3, tech: 'balistica', siege: 3, orbit: 3, conquer: true, d: 'Artiglieria orbitale: danni ×3 contro colonie, nidi e nativi e +3 a ogni battaglia di terra appoggiata dall\'orbita.' },
+    marines: { bt: 1, n: 'Fanteria da sbarco', hp: 6, atk: 0, def: 1, mp: 3, vis: 1, cost: { cr: 16, met: 8, food: 6 }, port: 1, req: { barracks: 1 }, gatk: 4, gcls: 'inf', d: 'Truppe d\'assalto in capsule da sbarco: occupano i pianeti nemici e presidiano i tuoi.' },
+    engineers: { bt: 1, n: 'Genieri d\'assalto', hp: 5, atk: 0, def: 1, mp: 3, vis: 1, cost: { cr: 22, met: 14, rare: 1 }, port: 1, req: { barracks: 2 }, gatk: 2, gcls: 'inf', breach: 4, d: 'Esplosivi e trivelle: ogni squadra annulla fino a 4 punti di bunker e caserme nemiche.' },
+    tanks: { bt: 2, n: 'Mezzi corazzati da sbarco', hp: 10, atk: 0, def: 2, mp: 3, vis: 1, cost: { cr: 26, met: 22 }, port: 2, req: { barracks: 1 }, gatk: 7, gcls: 'arm', d: 'Carri armati calati dall\'orbita: micidiali in pianura e nel deserto, impacciati su oceani, ghiaccio e giganti gassosi.' },
+    mech: { bt: 3, n: 'Mech da battaglia', hp: 14, atk: 2, def: 3, mp: 3, vis: 2, cost: { cr: 40, met: 36, rare: 4 }, port: 2, tech: 'robotica', req: { barracks: 2 }, gatk: 9, sup: 2, gcls: 'mech', d: 'Robot da battaglia: forza 9, +2 a ogni altra truppa schierata con lui, e fa da scudo alla fanteria.' },
+    sentinel: { bt: 2, n: 'Mech Sentinella', hp: 16, atk: 0, def: 4, mp: 2, vis: 2, cost: { cr: 36, met: 40, rare: 3 }, port: 2, tech: 'robotica', req: { barracks: 2 }, gatk: 5, gdfn: 11, gcls: 'mech', d: 'Mech da presidio: forza 5 in attacco, ma 11 quando difende una tua colonia.' },
+    titan: { bt: 4, n: 'Mech Titano', hp: 24, atk: 4, def: 4, mp: 2, vis: 2, cost: { cr: 80, met: 70, rare: 12, en: 20 }, port: 3, tech: 'robotica', req: { barracks: 3 }, gatk: 16, sup: 3, gcls: 'mech', d: 'Colosso d\'assalto: forza 16, +3 a ogni altra truppa schierata, e incassa i colpi al posto delle altre unità.' },
   });
   D.SHIP_CLS = { war: 'Navi da guerra', civ: 'Navi civili', ind: 'Navi industriali', ground: 'Forze di terra e mech', super: 'Super navi e armi segrete' };
   D.shipCls = sid => { const s = D.SHIPS[sid]; return s.super || s.secret ? 'super' : s.gatk ? 'ground' : s.mine || s.nebula || s.yard ? 'ind' : s.conquer ? 'war' : 'civ'; };
@@ -345,7 +347,7 @@
     foundry: { n: 'Fonderia orbitale', slot: 'colony', rar: 'c', d: '+5 metalli a turno.', fx: { prod: { met: 5 } } },
     exchange: { n: 'Borsa galattica', slot: 'colony', rar: 'c', d: '+6 crediti a turno.', fx: { prod: { cr: 6 } } },
     zeropoint: { n: 'Reattore a punto zero', slot: 'colony', rar: 'l', d: '+15 energia a turno, senza consumi.', fx: { prod: { en: 15 } } },
-    chrono: { n: 'Scudo temporale', slot: 'colony', rar: 'l', d: 'La colonia non può essere distrutta né conquistata: l\'integrità non scende sotto 1.', fx: { immortal: 1 } },
+    chrono: { n: 'Scudo temporale', slot: 'colony', rar: 'l', d: 'Gli alieni non possono distruggere la colonia e le truppe nemiche ne prendono il controllo a metà velocità.', fx: { immortal: 1 } },
     scoutdoc: { n: 'Dottrina dei pionieri', slot: 'doctrine', rar: 'c', d: 'Tutti i tuoi esploratori +2 movimento.', fx: { scoutMove: 2 } },
     hive: { n: 'Mente alveare', slot: 'doctrine', rar: 'r', d: '+1 Punto Comando a ogni turno.', fx: { cp: 1 } },
     archive: { n: 'Archivio infinito', slot: 'doctrine', rar: 'r', d: '+1 carta in mano.', fx: { hand: 1 } },
@@ -364,7 +366,11 @@
     pbombs: { n: 'Bombe orbitali', tech: 'balistica', cost: { cr: 18, met: 16 }, fx: { siegeDmg: 3 }, armed: true, d: '+3 danni contro colonie, nidi e nativi.' },
     pierce: { n: 'Missili penetranti', tech: 'balistica', cost: { cr: 22, met: 18, rare: 3 }, fx: { pierce: 1 }, armed: true, d: 'Ignorano le difese della colonia nel tiro di difesa.' },
     emp: { n: 'Testate EMP', tech: 'ionica', cost: { cr: 24, met: 20, rare: 4 }, fx: { emp: 1 }, armed: true, d: 'La colonia colpita non risponde al fuoco.' },
+    exo: { n: 'Esoscheletri potenziati', tech: 'difesaplan', cost: { cr: 16, met: 14 }, fx: { gatk: 2 }, ground: true, d: '+2 forza a terra. Solo per le forze di terra.' },
+    rail: { n: 'Cannoni a rotaia', tech: 'robotica', cost: { cr: 28, met: 26, rare: 4 }, fx: { gatk: 4 }, ground: true, mech: true, d: '+4 forza a terra. Solo per i mech.' },
   };
+  // un potenziamento si può montare su questo tipo di unità?
+  D.canUpgrade = (u, id) => { const up = D.UPGRADES[id], sd = D.SHIPS[u.type]; return !!up && !!sd && (!up.armed || u.atk > 0) && (!up.ground || !!sd.gatk) && (!up.mech || sd.gcls === 'mech'); };
   D.repairCost = (u) => { const miss = Math.max(0, u.max - u.hp); return { cr: miss, met: miss }; };
   D.SQUAD_BONUS = 2;
   // estrazione mineraria: riserve dei campi e resa per turno
@@ -380,8 +386,27 @@
   D.shipTime = (sid, fac) => Math.max(1, ((D.SHIPS[sid] && D.SHIPS[sid].bt) || 1) + (fac ? D.mod(fac, 'shipTime') : 0));
   D.DOCKS = [0, 2, 3, 4];
   D.SHIP_QUEUE = 4;
-  // invasioni di terra
-  D.GARRISON_BASE = 3;
+  // guerra di terra
+  D.GARRISON_BASE = 4;      // milizia di ogni colonia
+  D.GARRISON_BLD = 3;       // un punto di milizia ogni N edifici
+  D.GARRISON_CAPITAL = 4;   // milizia in più sulla capitale
+  D.GARRISON_SLOTS = 2;     // truppe di presidio, +1 per livello della caserma
+  D.LAND_HP = 0.5;          // si sbarca solo se l'integrità è scesa a questa quota
+  D.GROUND_ORBIT_CAP = 8;   // appoggio massimo dall'orbita in una battaglia di terra
+  D.SUPPLY_CUT = 0.7;       // forza degli invasori se perdono il dominio dell'orbita
+  D.VET_MAX = 3;
+  D.LEVY_COST = { cr: 24, met: 12, food: 8 };
+  D.STANCES = {
+    assault: { n: 'Assalto', ctl: 1.4, loss: 1.5, d: 'Controllo +40%, perdite +50%.' },
+    advance: { n: 'Avanzata', ctl: 1, loss: 1, d: 'Avanzata regolare.' },
+    dig: { n: 'Trincea', ctl: 0, loss: 0.4, d: 'Non avanza, ma le perdite scendono del 60%: utile per aspettare rinforzi.' },
+  };
+  D.GCLS = { inf: 'Fanteria', arm: 'Corazzati', mech: 'Mech' };
+  // resa delle truppe secondo il tipo di pianeta (1 = normale)
+  D.GTERR = {
+    rock: { arm: 1.25 }, desert: { arm: 1.25 }, ocean: { arm: 0.6 }, ice: { inf: 0.8, arm: 0.8 }, volcano: { inf: 0.8, mech: 1.2 },
+    jungle: { inf: 1.25, arm: 0.8 }, gas: { arm: 0.5, mech: 0.8 }, moonrock: { mech: 1.2 }, moonice: { inf: 0.8, mech: 1.2 },
+  };
   D.ORBIT_SUP_CAP = 10;
   D.shipSlots = type => (type === 'star' || type === 'sphere' ? 3 : ['cruiser', 'destroyer', 'battleship'].includes(type) ? 2 : 1);
   D.COLONY_SLOTS = 1;
